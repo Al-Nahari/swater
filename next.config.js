@@ -6,6 +6,11 @@ const nextConfig = {
   poweredByHeader: false, // إخفاء X-Powered-By لأسباب أمنية
   compress: true,
 
+  // تحديد جذر المشروع صراحةً حتى لا يبحث Turbopack عن ملف قفل خارج المستودع.
+  turbopack: {
+    root: __dirname,
+  },
+
   experimental: {
     optimizePackageImports: ['@fontsource/noto-sans-arabic'],
   },

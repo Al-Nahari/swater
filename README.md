@@ -8,7 +8,7 @@ Next.js (App Router) + Prisma + PostgreSQL + Auth.js + Vercel Blob.
 ```bash
 npm install
 cp .env.example .env.local          # عبّئ المتغيرات
-npx prisma db push                   # إنشاء/تحديث الجداول
+npm run db:migrate                   # تطبيق ترحيلات Prisma (إنشاء الجداول)
 npm run db:seed                      # ترحيل المحتوى الأولي + إنشاء المدير
 npm run db:repair-city               # (للقواعد القديمة) معاينة إصلاح اسم المدينة
 npm run db:repair-city -- --apply    # تطبيق الإصلاح
@@ -17,6 +17,14 @@ npm run dev
 
 - `db:seed` آمن للتكرار: لا يكتب فوق تعديلاتك، ويُضيف فقط الناقص.
 - بيانات البداية في `prisma/seed-data/*.json` (تُستخدم مرة واحدة فقط عند الترحيل؛ الموقع لا يقرأ منها).
+
+## قاعدة البيانات والترحيلات
+
+- المخطط في `prisma/schema.prisma`، والترحيلات في `prisma/migrations/`.
+- `npm run db:migrate` يطبّق الترحيلات. على قاعدة بيانات قديمة (جداول موجودة بلا سجل ترحيلات) يسجّل الترحيل الأساسي تلقائيًا ثم يطبّق الناقص فقط، دون حذف البيانات.
+- `npm run build` — وكذلك النشر على Vercel — يشغّل خطوة الترحيل نفسها قبل `next build`، فلا حاجة لأمر يدوي عند النشر.
+- لتعديل المخطط محليًا: عدّل `schema.prisma` ثم `npm run db:migrate:dev`.
+- لتخطي الترحيل في بناء لا يصل إلى قاعدة البيانات: `SKIP_DB_MIGRATE=1 npm run build`.
 
 ## لوحة الإدارة
 
