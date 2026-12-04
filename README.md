@@ -60,6 +60,31 @@ npm run db:admin -- --email admin@example.com --password "كلمةمرورقوي
 - تحويلات 301 تُنشأ تلقائيًا عند تغيير slug، مع تحويلات `-riyadh` القديمة إلى `-Jeddah`.
 - Open Graph وTwitter Card لكل صفحة، مع صورة افتراضية محلية `public/og-default.jpg` (1200×630) إذا كانت قيمة `og_image` غير صالحة أو مسار Blob بلا نطاق.
 - المدونة الفارغة تُصبح `noindex` تلقائيًا، وتُفتح للفهرسة بعد نشر أول مقال.
+- الصور المحسّنة عبر `/_next/image` تُرسل بـ `Content-Disposition: inline` حتى تعرضها المتصفحات ومحركات البحث، وخريطة الفوتر رابط مباشر إلى Google Maps بدل iframe خارجي يعيد التوجيه.
+- اسم الموقع والعنوان والوصف تُطبّع عند العرض: الأسماء القديمة المعروفة تُصحح إلى «الظل الراقي للمظلات والسواتر»، والمسافات المتكررة تُزال، دون استبدال أي اسم مخصص سليم.
+
+### تدقيق SEO العام
+
+```bash
+npm run seo:verify
+```
+
+يفحص `robots.txt` و`sitemap.xml` وكل رابط فيه: الحالة، canonical، `noindex`، العنوان، الوصف، H1، `og:site_name`، `WebSite` JSON-LD، وصور OG/Next Image. يفشل الأمر عند أي مشكلة داخلية ويطبع الرابط والسبب.
+
+لفحص نسخة محلية أثناء التطوير:
+
+```bash
+SEO_BASE_URL=http://localhost:3000 SEO_REWRITE_ORIGIN=1 npm run seo:verify
+```
+
+`SEO_REWRITE_ORIGIN=1` يحوّل روابط أصل الموقع إلى الخادم المحلي مع إبقاء canonical المتوقع كما هو.
+
+### بعد النشر — Google Search Console
+
+1. أرسل `https://www.shadeksa.com/sitemap.xml` من قسم **Sitemaps**.
+2. افتح **URL Inspection** للصفحة الرئيسية و`/gallery` وأهم صفحات الخدمات، ثم اطلب الفهرسة للروابط المتغيرة فقط.
+3. راقب **Pages** و**Search appearance** خلال الأيام والأسابيع التالية؛ إعادة الزحف ليست فورية.
+4. تحذيرات موارد `doubleclick.net` أو `googleadservices.com` أو Ahrefs في تقرير العرض موارد خارجية محجوبة بسياساتها، وليست فشل فهرسة لصفحات الموقع.
 
 ## التحليلات والتحويلات
 
