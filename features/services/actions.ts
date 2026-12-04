@@ -143,6 +143,10 @@ export async function addServiceImage(serviceId: string, formData: FormData): Pr
 
   try {
     const uploaded = await uploadImage(file, 'services');
+    const service = await prisma.service.findUnique({
+      where: { id: serviceId },
+      select: { title: true, shortTitle: true },
+    });
 
     if (isCover) {
       await prisma.serviceImage.updateMany({ where: { serviceId }, data: { isCover: false } });
@@ -166,6 +170,26 @@ export async function addServiceImage(serviceId: string, formData: FormData): Pr
       });
     }
 
+    // كل صورة جديدة في الخدمة تظهر أيضًا في معرض الأعمال — دون تكرار لنفس الرابط.
+    const galleryDuplicate = await prisma.galleryItem.findFirst({
+      where: { url: uploaded.url },
+      select: { id: true },
+    });
+    if (!galleryDuplicate) {
+      const lastGalleryOrder = await prisma.galleryItem.aggregate({ _max: { order: true } });
+      await prisma.galleryItem.create({
+        data: {
+          url: uploaded.url,
+          blobId: uploaded.blobId,
+          alt,
+          caption: caption ?? alt,
+          type: service?.shortTitle ?? service?.title ?? 'أعمال متنوعة',
+          serviceId,
+          order: (lastGalleryOrder._max.order ?? -1) + 1,
+        },
+      });
+    }
+
     revalidateServicePages();
     return { success: true };
   } catch (error) {
@@ -178,6 +202,8 @@ export async function deleteServiceImage(imageId: string): Promise<ActionResult>
   const image = await prisma.serviceImage.findUnique({ where: { id: imageId } });
   if (!image) return { success: false, error: 'الصورة غير موجودة' };
 
+  // نحذف نسخة المعرض المرتبطة بنفس الصورة قبل حذف الملف من التخزين.
+  await prisma.galleryItem.deleteMany({ where: { url: image.url, serviceId: image.serviceId } });
   await deleteImage(image.url).catch(() => null); // لا نوقف العملية إن فشل الحذف من التخزين
   await prisma.serviceImage.delete({ where: { id: imageId } });
   revalidateServicePages();
@@ -209,10 +235,23 @@ export async function updateServiceImage(imageId: string, formData: FormData): P
   const order = Number(formData.get('order') ?? 0);
   if (alt.length < 3) return { success: false, error: 'Alt Text مطلوب (3 أحرف على الأقل)' };
 
+  const image = await prisma.serviceImage.findUnique({
+    where: { id: imageId },
+    select: { url: true, serviceId: true },
+  });
+  if (!image) return { success: false, error: 'الصورة غير موجودة' };
+
   await prisma.serviceImage.update({
     where: { id: imageId },
     data: { alt, caption: caption || null, order: Number.isFinite(order) ? order : 0 },
   });
+
+  // نحدّث نسخة المعرض المرتبطة بنفس الصورة حتى تبقى الأوصاف متطابقة.
+  await prisma.galleryItem.updateMany({
+    where: { url: image.url, serviceId: image.serviceId },
+    data: { alt, caption: caption || null },
+  });
+
   revalidateServicePages();
   return { success: true };
 }

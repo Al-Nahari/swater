@@ -1,5 +1,6 @@
 import { getAllSettings } from '@/features/settings/queries';
 import SettingsForm from '@/components/admin/SettingsForm';
+import SyncContentButton from '@/components/admin/SyncContentButton';
 import { requireAdmin } from '@/lib/auth/guard';
 
 export const dynamic = 'force-dynamic';
@@ -15,6 +16,9 @@ export default async function SettingsPage() {
         كل نصوص وبيانات الموقع العام تُقرأ من هنا مباشرة — لا يوجد محتوى ثابت في الكود.
       </p>
       <SettingsForm values={settings} />
+      <div className="mt-8">
+        <SyncContentButton />
+      </div>
     </div>
   );
 }

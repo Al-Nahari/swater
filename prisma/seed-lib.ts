@@ -1,17 +1,14 @@
 /**
- * منطق الـ Seed المشترك بين `prisma/seed.ts` وسكربت إصلاح الإنتاج.
- * كل الدوال idempotent: آمنة للتشغيل أكثر من مرة ولا تكتب فوق تعديلات لوحة الإدارة.
+ * منطق الـ Seed المشترك بين `prisma/seed.ts` وسكربت إصلاح الإنتاج وزر المزامنة
+ * داخل لوحة الإدارة. كل الدوال idempotent: آمنة للتشغيل أكثر من مرة، تضيف الناقص
+ * فقط، وتحافظ على ترتيب الصور المرجعي دون حذف إضافات لوحة الإدارة.
  */
-import fs from 'node:fs';
-import path from 'node:path';
 import type { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
-
-const DATA_DIR = path.join(__dirname, 'seed-data');
-
-function readJson<T>(name: string): T {
-  return JSON.parse(fs.readFileSync(path.join(DATA_DIR, name), 'utf8')) as T;
-}
+import gallerySeedJson from './seed-data/gallery.json';
+import projectsSeedJson from './seed-data/projects.json';
+import servicesSeedJson from './seed-data/services.json';
+import siteSeedJson from './seed-data/site.json';
 
 export type SeedService = {
   slug: string;
@@ -76,20 +73,68 @@ const decode = (s: string) => {
   }
 };
 
+type OrderedRow = { id: string; url: string; order: number };
+
+/**
+ * يزامن صفوف الصور مع قائمة مرجعية مرتّبة:
+ * - يضيف الناقص في موضعه الصحيح (دفعة واحدة).
+ * - يعيد ترتيب الصور المرجعية حسب القائمة الأصلية (دفعة واحدة).
+ * - يبقي أي صور أضافها المدير من لوحة التحكم بعد الصور المرجعية بترتيبها النسبي.
+ */
+async function syncOrderedImages<TRow extends OrderedRow, TSeed extends { image: string }>({
+  seed,
+  existing,
+  createMany,
+  updateOrders,
+}: {
+  seed: TSeed[];
+  existing: TRow[];
+  createMany: (items: { item: TSeed; order: number }[]) => Promise<unknown>;
+  updateOrders: (updates: { id: string; order: number }[]) => Promise<unknown>;
+}): Promise<{ added: number; reordered: number }> {
+  const byUrl = new Map(existing.map((row) => [decode(row.url), row]));
+  const seedUrls = new Set(seed.map((item) => decode(item.image)));
+  const missing: { item: TSeed; order: number }[] = [];
+  const updates: { id: string; order: number }[] = [];
+
+  for (const [index, item] of seed.entries()) {
+    const row = byUrl.get(decode(item.image));
+    if (!row) {
+      missing.push({ item, order: index });
+      continue;
+    }
+    if (row.order !== index) updates.push({ id: row.id, order: index });
+  }
+
+  const extras = existing
+    .filter((row) => !seedUrls.has(decode(row.url)))
+    .sort((a, b) => a.order - b.order);
+
+  for (const [index, row] of extras.entries()) {
+    const target = seed.length + index;
+    if (row.order !== target) updates.push({ id: row.id, order: target });
+  }
+
+  if (missing.length) await createMany(missing);
+  if (updates.length) await updateOrders(updates);
+
+  return { added: missing.length, reordered: updates.length };
+}
+
 export function readSiteSeed(): SeedSiteData {
-  return readJson<SeedSiteData>('site.json');
+  return siteSeedJson as unknown as SeedSiteData;
 }
 
 export function readServicesSeed(): SeedService[] {
-  return readJson<SeedService[]>('services.json');
+  return servicesSeedJson as unknown as SeedService[];
 }
 
 export function readProjectsSeed(): SeedProject[] {
-  return readJson<SeedProject[]>('projects.json');
+  return projectsSeedJson as unknown as SeedProject[];
 }
 
 export function readGallerySeed(): SeedGalleryItem[] {
-  return readJson<SeedGalleryItem[]>('gallery.json');
+  return gallerySeedJson as unknown as SeedGalleryItem[];
 }
 
 export async function seedAdminUser(prisma: PrismaClient) {
@@ -157,12 +202,16 @@ export async function seedSite(prisma: PrismaClient) {
 }
 
 export async function seedServices(prisma: PrismaClient) {
-  const services = readJson<SeedService[]>('services.json');
+  const services = readServicesSeed();
   let created = 0;
   let imagesAdded = 0;
+  let imagesReordered = 0;
 
   for (const [index, s] of services.entries()) {
-    let service = await prisma.service.findUnique({ where: { slug: s.slug }, include: { images: true } });
+    let service = await prisma.service.findUnique({
+      where: { slug: s.slug },
+      include: { images: { orderBy: [{ order: 'asc' }, { createdAt: 'asc' }] } },
+    });
 
     if (!service) {
       service = await prisma.service.create({
@@ -194,23 +243,26 @@ export async function seedServices(prisma: PrismaClient) {
       await prisma.service.update({ where: { id: service.id }, data: { group: groupFor(s.slug) } });
     }
 
-    // صور ناقصة فقط (مقارنة بالرابط)
-    const have = new Set(service.images.map((i) => decode(i.url)));
-    let order = service.images.reduce((max, i) => Math.max(max, i.order + 1), service.images.length);
-    for (const g of s.gallery) {
-      if (have.has(decode(g.image))) continue;
-      have.add(decode(g.image));
-      await prisma.serviceImage.create({
-        data: {
-          serviceId: service.id,
-          url: g.image,
-          alt: g.alt || s.title,
-          caption: g.caption || null,
-          order: order++,
-        },
-      });
-      imagesAdded++;
-    }
+    const synced = await syncOrderedImages({
+      seed: s.gallery,
+      existing: service.images,
+      createMany: (items) =>
+        prisma.serviceImage.createMany({
+          data: items.map(({ item: g, order }) => ({
+            serviceId: service!.id,
+            url: g.image,
+            alt: g.alt || s.title,
+            caption: g.caption || null,
+            order,
+          })),
+        }),
+      updateOrders: (updates) =>
+        prisma.$transaction(
+          updates.map(({ id, order }) => prisma.serviceImage.update({ where: { id }, data: { order } }))
+        ),
+    });
+    imagesAdded += synced.added;
+    imagesReordered += synced.reordered;
   }
 
   // الخدمات ذات الصلة: slug → id
@@ -226,28 +278,43 @@ export async function seedServices(prisma: PrismaClient) {
     if (related.length) await prisma.service.update({ where: { id: row.id }, data: { relatedServiceIds: related } });
   }
 
-  console.log(`✅ الخدمات: أضيفت ${created} خدمة، و${imagesAdded} صورة ناقصة`);
+  console.log(`✅ الخدمات: أضيفت ${created} خدمة، و${imagesAdded} صورة، وأُعيد ترتيب ${imagesReordered} صورة`);
+  return { created, imagesAdded, imagesReordered };
 }
 
 export async function seedProjects(prisma: PrismaClient) {
-  const projects = readJson<SeedProject[]>('projects.json');
+  const projects = readProjectsSeed();
   let created = 0;
   let imagesAdded = 0;
+  let imagesReordered = 0;
 
   for (const p of projects) {
-    const existing = await prisma.project.findUnique({ where: { slug: p.slug }, include: { images: true } });
+    const existing = await prisma.project.findUnique({
+      where: { slug: p.slug },
+      include: { images: { orderBy: [{ order: 'asc' }, { createdAt: 'asc' }] } },
+    });
 
     if (existing) {
-      const have = new Set(existing.images.map((i) => decode(i.url)));
-      let order = existing.images.reduce((max, i) => Math.max(max, i.order + 1), existing.images.length);
-      for (const g of p.gallery) {
-        if (have.has(decode(g.image))) continue;
-        have.add(decode(g.image));
-        await prisma.projectImage.create({
-          data: { projectId: existing.id, url: g.image, alt: g.alt, caption: g.caption, order: order++ },
-        });
-        imagesAdded++;
-      }
+      const synced = await syncOrderedImages({
+        seed: p.gallery,
+        existing: existing.images,
+        createMany: (items) =>
+          prisma.projectImage.createMany({
+            data: items.map(({ item: g, order }) => ({
+              projectId: existing.id,
+              url: g.image,
+              alt: g.alt,
+              caption: g.caption,
+              order,
+            })),
+          }),
+        updateOrders: (updates) =>
+          prisma.$transaction(
+            updates.map(({ id, order }) => prisma.projectImage.update({ where: { id }, data: { order } }))
+          ),
+      });
+      imagesAdded += synced.added;
+      imagesReordered += synced.reordered;
       continue;
     }
 
@@ -267,53 +334,189 @@ export async function seedProjects(prisma: PrismaClient) {
         ...(service ? { service: { connect: { id: service.id } } } : {}),
       },
     });
-    for (const [i, g] of p.gallery.entries()) {
-      await prisma.projectImage.create({
-        data: { projectId: project.id, url: g.image, alt: g.alt, caption: g.caption, order: i },
-      });
-    }
+
+    const synced = await syncOrderedImages({
+      seed: p.gallery,
+      existing: [],
+      createMany: (items) =>
+        prisma.projectImage.createMany({
+          data: items.map(({ item: g, order }) => ({
+            projectId: project.id,
+            url: g.image,
+            alt: g.alt,
+            caption: g.caption,
+            order,
+          })),
+        }),
+      updateOrders: (updates) =>
+        prisma.$transaction(
+          updates.map(({ id, order }) => prisma.projectImage.update({ where: { id }, data: { order } }))
+        ),
+    });
+    imagesAdded += synced.added;
     created++;
   }
-  console.log(`✅ المشاريع: أضيف ${created} مشروع، و${imagesAdded} صورة ناقصة`);
+
+  console.log(`✅ المشاريع: أضيف ${created} مشروع، و${imagesAdded} صورة، وأُعيد ترتيب ${imagesReordered} صورة`);
+  return { created, imagesAdded, imagesReordered };
 }
 
 export async function seedGallery(prisma: PrismaClient) {
-  const items = readJson<SeedGalleryItem[]>('gallery.json');
+  const items = readGallerySeed();
   const services = await prisma.service.findMany({ select: { id: true, slug: true } });
   const idBySlug = new Map(services.map((s) => [s.slug, s.id]));
 
-  const existing = await prisma.galleryItem.findMany({ select: { url: true, order: true } });
-  const have = new Set(existing.map((i) => decode(i.url)));
-  let order = existing.reduce((max, i) => Math.max(max, i.order + 1), existing.length);
-  let added = 0;
+  const existing = await prisma.galleryItem.findMany({
+    select: { id: true, url: true, order: true },
+    orderBy: [{ order: 'asc' }, { createdAt: 'asc' }],
+  });
+  const synced = await syncOrderedImages({
+    seed: items,
+    existing,
+    createMany: (missing) =>
+      prisma.galleryItem.createMany({
+        data: missing.map(({ item: g, order }) => ({
+          url: g.image,
+          alt: g.alt,
+          caption: g.description,
+          type: g.type,
+          serviceId: g.serviceSlug ? (idBySlug.get(g.serviceSlug) ?? null) : null,
+          order,
+        })),
+      }),
+    updateOrders: (updates) =>
+      prisma.$transaction(
+        updates.map(({ id, order }) => prisma.galleryItem.update({ where: { id }, data: { order } }))
+      ),
+  });
 
-  for (const g of items) {
-    if (have.has(decode(g.image))) continue;
-    have.add(decode(g.image));
-    await prisma.galleryItem.create({
-      data: {
-        url: g.image,
-        alt: g.alt,
-        caption: g.description,
-        type: g.type,
-        serviceId: g.serviceSlug ? (idBySlug.get(g.serviceSlug) ?? null) : null,
-        order: order++,
-      },
-    });
-    added++;
-  }
-
-  if (added === 0) {
-    console.log(`✔️  المعرض: مكتمل (${items.length} صورة) — لا شيء ناقص`);
+  if (synced.added === 0 && synced.reordered === 0) {
+    console.log(`✔️  المعرض: مكتمل ومرتّب (${items.length} صورة) — لا شيء ناقص`);
   } else {
-    console.log(`✅ المعرض: أضيفت ${added} صورة ناقصة من أصل ${items.length}`);
+    console.log(`✅ المعرض: أضيفت ${synced.added} صورة وأُعيد ترتيب ${synced.reordered} صورة من أصل ${items.length}`);
   }
+  return { added: synced.added, reordered: synced.reordered, total: items.length };
+}
+
+/** أسماء قديمة/ناقصة يُصححها زر المزامنة دون المساس بأي اسم مخصص أحدث. */
+export const STALE_SITE_NAMES = new Set(['مظلات و سواتر', 'مظلات وسواتر']);
+
+/**
+ * يصحح هوية الموقع فقط عند وجود قيمة قديمة/ناقصة:
+ * اسم الموقع، اسم الشركة، المدينة، وصورة المشاركة. لا يكتب فوق أي قيمة مخصصة.
+ */
+export async function syncSiteIdentity(prisma: PrismaClient) {
+  const seed = readSiteSeed().settings;
+  const keys = ['site_name', 'company_name', 'city', 'og_image'] as const;
+  const rows = await prisma.siteSetting.findMany({ where: { key: { in: [...keys] } } });
+  const current = new Map(rows.map((r) => [r.key, r.value]));
+  const updates: { key: string; from: string; to: string }[] = [];
+
+  for (const key of ['site_name', 'company_name'] as const) {
+    const value = current.get(key)?.trim();
+    if (!value || STALE_SITE_NAMES.has(value)) {
+      updates.push({ key, from: value ?? '(غير موجود)', to: seed[key] });
+    }
+  }
+
+  if (current.get('city')?.trim() === 'جده') {
+    updates.push({ key: 'city', from: 'جده', to: seed.city });
+  }
+
+  const ogImage = current.get('og_image')?.trim();
+  if (!ogImage || !/^(https?:\/\/|\/)/i.test(ogImage)) {
+    updates.push({ key: 'og_image', from: ogImage ?? '(غير موجود)', to: seed.og_image });
+  }
+
+  for (const update of updates) {
+    await prisma.siteSetting.upsert({
+      where: { key: update.key },
+      update: { value: update.to },
+      create: { key: update.key, value: update.to },
+    });
+  }
+
+  if (updates.length === 0) {
+    console.log('✔️  هوية الموقع: سليمة — لا تغيير');
+  } else {
+    console.log(`✅ هوية الموقع: صُحح ${updates.length} إعداد`);
+    for (const update of updates) console.log(`   - ${update.key}: "${update.from}" → "${update.to}"`);
+  }
+
+  return updates;
+}
+
+/**
+ * يضيف صور الخدمات غير الموجودة في المعرض إلى نهايته، دون تكرار أي رابط.
+ * هذا يجعل كل عمل يُرفع داخل خدمة يظهر أيضًا في معرض الأعمال.
+ */
+export async function mirrorServiceImagesToGallery(prisma: PrismaClient) {
+  const services = await prisma.service.findMany({
+    where: { deletedAt: null },
+    select: {
+      id: true,
+      title: true,
+      shortTitle: true,
+      images: {
+        select: { url: true, alt: true, caption: true },
+        orderBy: [{ order: 'asc' }, { createdAt: 'asc' }],
+      },
+    },
+    orderBy: [{ order: 'asc' }, { title: 'asc' }],
+  });
+
+  const existing = await prisma.galleryItem.findMany({
+    select: { url: true },
+    orderBy: [{ order: 'asc' }, { createdAt: 'asc' }],
+  });
+  const have = new Set(existing.map((row) => decode(row.url)));
+  const last = await prisma.galleryItem.aggregate({ _max: { order: true } });
+  let order = (last._max.order ?? -1) + 1;
+  const missing: {
+    url: string;
+    alt: string;
+    caption: string;
+    type: string;
+    serviceId: string;
+    order: number;
+  }[] = [];
+
+  for (const service of services) {
+    for (const image of service.images) {
+      if (have.has(decode(image.url))) continue;
+      have.add(decode(image.url));
+      missing.push({
+        url: image.url,
+        alt: image.alt,
+        caption: image.caption ?? image.alt,
+        type: service.shortTitle ?? service.title,
+        serviceId: service.id,
+        order: order++,
+      });
+    }
+  }
+
+  if (missing.length) await prisma.galleryItem.createMany({ data: missing });
+  console.log(
+    missing.length
+      ? `✅ المعرض: أضيفت ${missing.length} صورة خدمة غير موجودة في المعرض`
+      : '✔️  المعرض: كل صور الخدمات موجودة مسبقًا'
+  );
+  return missing.length;
+}
+
+/** المزامنة الكاملة المستخدمة من زر لوحة الإدارة وسكربت الإنتاج. */
+export async function syncSeedContent(prisma: PrismaClient) {
+  await seedSite(prisma);
+  const services = await seedServices(prisma);
+  const projects = await seedProjects(prisma);
+  const gallery = await seedGallery(prisma);
+  const mirrored = await mirrorServiceImagesToGallery(prisma);
+  const identity = await syncSiteIdentity(prisma);
+  return { services, projects, gallery: { ...gallery, mirrored }, identity };
 }
 
 export async function runSeed(prisma: PrismaClient, { admin = true } = {}) {
   if (admin) await seedAdminUser(prisma);
-  await seedSite(prisma);
-  await seedServices(prisma);
-  await seedProjects(prisma);
-  await seedGallery(prisma);
+  await syncSeedContent(prisma);
 }

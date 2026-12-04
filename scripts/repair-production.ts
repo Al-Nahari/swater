@@ -8,12 +8,13 @@
  * ما يفعله عند --apply:
  *  1. إصلاح إعدادات الموقع الحرجة (الاسم، المدينة، الوصف، OG، التحليلات...).
  *  2. توحيد روابط الخدمات القديمة `-riyadh` إلى `-Jeddah` مع إنشاء تحويلات 301.
- *  3. إضافة الصور الناقصة للخدمات والمشاريع والمعرض (لا يحذف شيئًا).
+ *  3. إضافة الصور الناقصة للخدمات والمشاريع والمعرض وإعادة ترتيبها حسب المرجع (لا يحذف شيئًا).
  *  4. إعادة اسم المدينة إلى النصوص التي فقدته (مسافات مزدوجة).
  */
 import { PrismaClient } from '@prisma/client';
 import { repairCityContent } from '../prisma/lib/repair-content';
 import {
+  mirrorServiceImagesToGallery,
   readGallerySeed,
   readProjectsSeed,
   readServicesSeed,
@@ -22,6 +23,7 @@ import {
   seedProjects,
   seedServices,
   seedSite,
+  STALE_SITE_NAMES,
 } from '../prisma/seed-lib';
 
 const prisma = new PrismaClient();
@@ -114,6 +116,7 @@ async function repairSettings(): Promise<string> {
       FORCE_SETTINGS ||
       (key === 'city' && value.trim() === 'جده') ||
       (key === 'og_image' && isBareBlobPath(value.trim())) ||
+      ((key === 'site_name' || key === 'company_name') && STALE_SITE_NAMES.has(value.trim())) ||
       /\s{2,}/.test(value);
 
     if (safeToFix) updates.push({ key, from: value, to: target });
@@ -209,6 +212,12 @@ async function previewMissingContent() {
   const galleryHave = new Set((await prisma.galleryItem.findMany({ select: { url: true } })).map((r) => decode(r.url)));
   const missingGallery = gallerySeed.filter((g) => !galleryHave.has(decode(g.image))).length;
 
+  // صور الخدمات التي ستُنسخ إلى المعرض بعد إضافة صور المعرض المرجعية.
+  const galleryAfterSeed = new Set([...galleryHave, ...gallerySeed.map((g) => decode(g.image))]);
+  const missingServiceInGallery = new Set(
+    servicesSeed.flatMap((s) => s.gallery.map((g) => decode(g.image))).filter((url) => !galleryAfterSeed.has(url))
+  ).size;
+
   const dbServices = await prisma.service.findMany({ select: { slug: true, images: { select: { url: true } } } });
   const serviceMap = new Map(dbServices.map((s) => [s.slug, new Set(s.images.map((i) => decode(i.url)))]));
   let missingServiceImages = 0;
@@ -235,6 +244,7 @@ async function previewMissingContent() {
 
   console.log(`🔎 المعرض: ${missingGallery} صورة ناقصة`);
   console.log(`🔎 صور الخدمات: ${missingServiceImages} صورة ناقصة`);
+  console.log(`🔎 صور خدمات غير موجودة في المعرض: ${missingServiceInGallery} صورة ستُنسخ`);
   console.log(`🔎 صور المشاريع: ${missingProjectImages} صورة ناقصة`);
 }
 
@@ -247,11 +257,12 @@ async function main() {
   await repairServiceSlugs();
 
   if (APPLY) {
-    // seed آمن: يضيف المفاتيح/الصور الناقصة فقط ولا يحذف أو يستبدل تعديلات لوحة الإدارة.
+    // seed آمن: يضيف المفاتيح/الصور الناقصة، يعيد الترتيب المرجعي، ويحافظ على إضافات لوحة الإدارة في النهاية.
     await seedSite(prisma);
     await seedServices(prisma);
     await seedProjects(prisma);
     await seedGallery(prisma);
+    await mirrorServiceImagesToGallery(prisma);
   } else {
     await previewMissingContent();
   }
