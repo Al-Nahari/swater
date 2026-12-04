@@ -154,6 +154,18 @@ export function resolvePublicImageUrl(
   return absoluteUrlFor(site, fallback);
 }
 
+/**
+ * صورة المشاركة الافتراضية (OG): يجب أن تكون صالحة دائمًا. مسار Blob العاري
+ * قد يكون محذوفًا أو غير قابل للتحقق، لذا نستخدم الصورة المحلية المضمونة
+ * بدلًا منه. الصور الصريحة للخدمات والمقالات تمر عبر resolvePublicImageUrl.
+ */
+export function resolveOgImage(site: Pick<SiteConfig, 'siteUrl' | 'og_image'>): string {
+  const value = site.og_image?.trim();
+  const isBareBlobPath = !!value && !/^(https?:\/\/|\/)/i.test(value);
+  if (isBareBlobPath) return absoluteUrlFor(site, DEFAULT_OG_IMAGE);
+  return resolvePublicImageUrl(site, value, DEFAULT_OG_IMAGE);
+}
+
 /** يستبدل {city} داخل أي نص بقيمة المدينة من الإعدادات */
 export function withCity(text: string, city: string): string {
   return text.replaceAll('{city}', city);

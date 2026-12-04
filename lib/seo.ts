@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { absoluteUrlFor, DEFAULT_OG_IMAGE, resolvePublicImageUrl, type SiteConfig } from '@/lib/site-config';
+import { absoluteUrlFor, DEFAULT_OG_IMAGE, resolveOgImage, resolvePublicImageUrl, type SiteConfig } from '@/lib/site-config';
 
 type FaqItem = { question: string; answer: string };
 
@@ -30,7 +30,7 @@ export function buildPageMetadata(
 ): Metadata {
   const url = absoluteUrlFor(site, path);
   // صورة افتراضية صالحة دائمًا: لا نسمح لمسار Blob بلا نطاق أن يتحول إلى 404.
-  const imageUrl = resolvePublicImageUrl(site, image || site.og_image, DEFAULT_OG_IMAGE);
+  const imageUrl = image ? resolvePublicImageUrl(site, image, DEFAULT_OG_IMAGE) : resolveOgImage(site);
   const iso = (d?: Date | string | null) => (d ? new Date(d).toISOString() : undefined);
 
   return {
@@ -100,7 +100,7 @@ export function localBusinessSchema(site: SiteConfig) {
     ...(phone ? { telephone: `+${phone}` } : {}),
     ...(site.company_email ? { email: site.company_email } : {}),
     logo: { '@type': 'ImageObject', url: logo, width: 512, height: 512 },
-    image: resolvePublicImageUrl(site, site.og_image, DEFAULT_OG_IMAGE),
+    image: resolveOgImage(site),
     // Service-Area Business: لا نضع عنوان شارع وهمي، نكتفي بالمدينة ونطاق الخدمة
     address: {
       '@type': 'PostalAddress',
@@ -143,7 +143,7 @@ export function serviceSchema(
       ? { areaServed: (site.serviceAreas.length ? site.serviceAreas : [site.city]).map((name) => ({ '@type': 'City', name })) }
       : {}),
     url: absoluteUrlFor(site, `/${slug}`),
-    image: resolvePublicImageUrl(site, image || site.og_image, DEFAULT_OG_IMAGE),
+    image: image ? resolvePublicImageUrl(site, image, DEFAULT_OG_IMAGE) : resolveOgImage(site),
   };
 }
 
@@ -243,7 +243,7 @@ export function articleSchema(
     '@type': 'Article',
     headline,
     description,
-    image: [resolvePublicImageUrl(site, image || site.og_image, DEFAULT_OG_IMAGE)],
+    image: [image ? resolvePublicImageUrl(site, image, DEFAULT_OG_IMAGE) : resolveOgImage(site)],
     url: absoluteUrlFor(site, path),
     inLanguage: 'ar-SA',
     ...(datePublished ? { datePublished: iso(datePublished) } : {}),
