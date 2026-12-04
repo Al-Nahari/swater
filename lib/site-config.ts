@@ -128,7 +128,9 @@ function blobPublicHost(): string {
   const explicit = process.env.NEXT_PUBLIC_BLOB_HOST?.trim();
   if (explicit) return explicit.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
   const storeId = process.env.BLOB_STORE_ID?.trim();
-  return storeId ? `${storeId}.public.blob.vercel-storage.com` : '';
+  // معرّف المتجر يبدأ بـ store_ بينما النطاق العام لا يحتويه:
+  // store_abc123 → abc123.public.blob.vercel-storage.com
+  return storeId ? `${storeId.replace(/^store_/, '')}.public.blob.vercel-storage.com` : '';
 }
 
 /**
