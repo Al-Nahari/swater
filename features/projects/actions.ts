@@ -109,6 +109,14 @@ export async function addProjectImage(projectId: string, formData: FormData): Pr
 
   try {
     const uploaded = await uploadImage(file, 'projects');
+    const project = await prisma.project.findUnique({
+      where: { id: projectId },
+      select: {
+        title: true,
+        serviceId: true,
+        service: { select: { title: true, shortTitle: true } },
+      },
+    });
 
     if (isCover) {
       await prisma.projectImage.updateMany({ where: { projectId }, data: { isCover: false } });
@@ -125,6 +133,26 @@ export async function addProjectImage(projectId: string, formData: FormData): Pr
       });
     }
 
+    // كل صورة جديدة في المشروع تظهر أيضًا في معرض الأعمال — دون تكرار لنفس الرابط.
+    const galleryDuplicate = await prisma.galleryItem.findFirst({
+      where: { url: uploaded.url },
+      select: { id: true },
+    });
+    if (!galleryDuplicate) {
+      const lastGalleryOrder = await prisma.galleryItem.aggregate({ _max: { order: true } });
+      await prisma.galleryItem.create({
+        data: {
+          url: uploaded.url,
+          blobId: uploaded.blobId,
+          alt,
+          caption: caption ?? alt,
+          type: project?.service?.shortTitle ?? project?.service?.title ?? project?.title ?? 'أعمال متنوعة',
+          serviceId: project?.serviceId ?? null,
+          order: (lastGalleryOrder._max.order ?? -1) + 1,
+        },
+      });
+    }
+
     revalidateProjectPages();
     return { success: true };
   } catch (error) {
@@ -134,9 +162,14 @@ export async function addProjectImage(projectId: string, formData: FormData): Pr
 
 export async function deleteProjectImage(imageId: string): Promise<ActionResult> {
   await requireSession();
-  const image = await prisma.projectImage.findUnique({ where: { id: imageId } });
+  const image = await prisma.projectImage.findUnique({
+    where: { id: imageId },
+    include: { project: { select: { serviceId: true } } },
+  });
   if (!image) return { success: false, error: 'الصورة غير موجودة' };
 
+  // نحذف نسخة المعرض المرتبطة بنفس الصورة قبل حذف الملف من التخزين.
+  await prisma.galleryItem.deleteMany({ where: { url: image.url, serviceId: image.project.serviceId } });
   await deleteImage(image.url).catch(() => null);
   await prisma.projectImage.delete({ where: { id: imageId } });
   revalidateProjectPages();
