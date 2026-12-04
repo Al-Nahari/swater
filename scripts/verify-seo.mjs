@@ -17,7 +17,9 @@
  */
 
 import { createRequire } from 'node:module';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 
@@ -233,6 +235,32 @@ function staticChecks() {
     'Footer.tsx',
     'external map link must use rel="noopener noreferrer"'
   );
+
+  // كل قيمة quality في <Image> يجب أن تكون مسجلة في images.qualities، وإلا
+  // فقد يرفض محسّن Next الطلب المباشر من الزاحف بـ 400 Bad Request.
+  const configuredQualities = new Set((config.images?.qualities ?? [75]).map(Number));
+  const projectRoot = fileURLToPath(new URL('../', import.meta.url));
+  const walk = (directory) => {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const fullPath = join(directory, entry.name);
+      if (entry.isDirectory()) {
+        walk(fullPath);
+      } else if (entry.name.endsWith('.tsx')) {
+        const source = readFileSync(fullPath, 'utf8');
+        for (const match of source.matchAll(/quality=\{(\d+)\}/g)) {
+          const quality = Number(match[1]);
+          check(
+            configuredQualities.has(quality),
+            fullPath.slice(projectRoot.length).replaceAll('\\', '/'),
+            `quality ${quality} is not listed in images.qualities`
+          );
+        }
+      }
+    }
+  };
+  walk(join(projectRoot, 'app'));
+  walk(join(projectRoot, 'components'));
+
   console.log('✅ static rendering configuration');
 }
 
