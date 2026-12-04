@@ -29,6 +29,7 @@ export async function syncContentAction(): Promise<SyncContentResult> {
       `${result.gallery.reordered + result.services.imagesReordered + result.projects.imagesReordered} صورة أُعيد ترتيبها`,
     ];
     if (result.identity.length > 0) parts.push(`${result.identity.length} إعداد هوية مصحح`);
+    if (result.cityContent > 0) parts.push(`${result.cityContent} نص أُصلح فيه اسم المدينة`);
 
     return { success: true, message: `تمت المزامنة: ${parts.join('، ')}.` };
   } catch (error) {

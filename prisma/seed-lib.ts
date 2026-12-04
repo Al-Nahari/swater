@@ -9,6 +9,7 @@ import gallerySeedJson from './seed-data/gallery.json';
 import projectsSeedJson from './seed-data/projects.json';
 import servicesSeedJson from './seed-data/services.json';
 import siteSeedJson from './seed-data/site.json';
+import { repairCityContent } from './lib/repair-content';
 import {
   normalizeSeoText,
   STALE_HOME_TITLES,
@@ -544,7 +545,11 @@ export async function syncSeedContent(prisma: PrismaClient) {
   const gallery = await seedGallery(prisma);
   const mirrored = await mirrorServiceImagesToGallery(prisma);
   const identity = await syncSiteIdentity(prisma);
-  return { services, projects, gallery: { ...gallery, mirrored }, identity };
+  // إصلاح النصوص التي فقدت اسم المدينة (مثل «ب  |») حتى لا تظهر في العناوين والأوصاف.
+  const cityRow = await prisma.siteSetting.findUnique({ where: { key: 'city' } });
+  const city = cityRow?.value.trim() || readSiteSeed().settings.city;
+  const cityContent = await repairCityContent(prisma, city, true);
+  return { services, projects, gallery: { ...gallery, mirrored }, identity, cityContent };
 }
 
 export async function runSeed(prisma: PrismaClient, { admin = true } = {}) {
