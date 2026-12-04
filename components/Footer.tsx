@@ -9,8 +9,11 @@ export default async function Footer() {
   const additional = services.filter((s) => s.group !== 'canopies' && s.group !== 'screens');
 
   const currentYear = new Date().getFullYear();
-  const mapQuery = encodeURIComponent([site.company_address, site.city].filter(Boolean).join(' '));
   const companyName = site.company_name || site.siteName;
+  const mapQuery = encodeURIComponent(
+    [companyName, site.company_address, site.city].filter(Boolean).join(' ')
+  );
+  const mapHref = `https://www.google.com/maps/search/?api=1&query=${mapQuery}`;
 
   return (
     <footer className="bg-night texture-grain text-white/70">
@@ -107,18 +110,37 @@ export default async function Footer() {
             </ul>
           </div>
 
-          {/* خريطة تفاعلية بدل عمود روابط رابع متكرر الشكل */}
+          {/* رابط خرائط مباشر بدل iframe خارجي يعيد التوجيه ويسبب أخطاء عرض */}
           <div>
             <h4 className="text-sm font-bold mb-5 text-sun-light tracking-wide">موقعنا</h4>
-            <div className="rounded-2xl overflow-hidden border border-white/10 h-40 mb-4">
-              {mapQuery && (<iframe
-                title="موقع الشركة على الخريطة"
-                src={`https://maps.google.com/maps?q=${mapQuery}&output=embed`}
-                className="w-full h-full grayscale-[40%] contrast-125"
-                loading="lazy"
-                referrerPolicy="no-referrer-when-downgrade"
-              />)}
-            </div>
+            <a
+              href={mapHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`فتح موقع ${companyName} على خرائط Google`}
+              className="group flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3 mb-4 hover:border-sun/40 hover:bg-white/[0.05] transition-colors"
+            >
+              <span
+                className="grid place-items-center w-10 h-10 rounded-xl bg-sun/10 text-sun-light shrink-0"
+                aria-hidden="true"
+              >
+                <svg viewBox="0 0 24 24" fill="none" className="w-5 h-5">
+                  <path
+                    d="M12 21s7-5.1 7-11a7 7 0 1 0-14 0c0 5.9 7 11 7 11Z"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinejoin="round"
+                  />
+                  <circle cx="12" cy="10" r="2.5" stroke="currentColor" strokeWidth="1.8" />
+                </svg>
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-bold text-white">موقعنا على الخريطة</span>
+                <span className="block text-xs text-white/50 truncate">
+                  {site.company_address || site.city || 'جدة'}
+                </span>
+              </span>
+            </a>
             <address className="not-italic space-y-1.5 text-sm text-white/55">
               <p>{site.company_address}</p>
               {site.company_email && (

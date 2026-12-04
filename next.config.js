@@ -26,7 +26,7 @@ const nextConfig = {
     minimumCacheTTL: 60 * 60 * 24 * 365,
     remotePatterns: [{ protocol: 'https', hostname: '*.public.blob.vercel-storage.com' }],
     dangerouslyAllowSVG: false,
-    contentDispositionType: 'attachment',
+    contentDispositionType: 'inline',
   },
 
   headers: async () => {
@@ -58,7 +58,7 @@ const nextConfig = {
               "font-src 'self' data:",
               "img-src 'self' data: blob: https:",
               "connect-src 'self' https://analytics.ahrefs.com https://www.googletagmanager.com https://*.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://www.googleadservices.com https://googleads.g.doubleclick.net https://www.google.com",
-              "frame-src https://www.googletagmanager.com https://www.google.com https://maps.google.com https://td.doubleclick.net",
+              "frame-src https://www.googletagmanager.com https://www.google.com https://td.doubleclick.net",
               "frame-ancestors 'none'",
             ].join('; '),
           },
