@@ -9,6 +9,11 @@ import gallerySeedJson from './seed-data/gallery.json';
 import projectsSeedJson from './seed-data/projects.json';
 import servicesSeedJson from './seed-data/services.json';
 import siteSeedJson from './seed-data/site.json';
+import {
+  normalizeSeoText,
+  STALE_HOME_TITLES,
+  STALE_SITE_NAME_ALIASES,
+} from '../lib/seo-identity';
 
 export type SeedService = {
   slug: string;
@@ -399,24 +404,50 @@ export async function seedGallery(prisma: PrismaClient) {
 }
 
 /** أسماء قديمة/ناقصة يُصححها زر المزامنة دون المساس بأي اسم مخصص أحدث. */
-export const STALE_SITE_NAMES = new Set(['مظلات و سواتر', 'مظلات وسواتر']);
+export const STALE_SITE_NAMES = STALE_SITE_NAME_ALIASES;
 
 /**
  * يصحح هوية الموقع فقط عند وجود قيمة قديمة/ناقصة:
- * اسم الموقع، اسم الشركة، المدينة، وصورة المشاركة. لا يكتب فوق أي قيمة مخصصة.
+ * اسم الموقع، اسم الشركة، المدينة، عنوان الرئيسية، الوصف، وصورة المشاركة.
+ * لا يكتب فوق أي قيمة مخصصة سليمة.
  */
 export async function syncSiteIdentity(prisma: PrismaClient) {
   const seed = readSiteSeed().settings;
-  const keys = ['site_name', 'company_name', 'city', 'og_image'] as const;
+  const keys = [
+    'site_name',
+    'company_name',
+    'city',
+    'og_image',
+    'home_title',
+    'company_seo_description',
+  ] as const;
   const rows = await prisma.siteSetting.findMany({ where: { key: { in: [...keys] } } });
   const current = new Map(rows.map((r) => [r.key, r.value]));
   const updates: { key: string; from: string; to: string }[] = [];
 
   for (const key of ['site_name', 'company_name'] as const) {
-    const value = current.get(key)?.trim();
+    const value = normalizeSeoText(current.get(key));
     if (!value || STALE_SITE_NAMES.has(value)) {
-      updates.push({ key, from: value ?? '(غير موجود)', to: seed[key] });
+      updates.push({ key, from: value || '(غير موجود)', to: seed[key] });
     }
+  }
+
+  const homeTitle = normalizeSeoText(current.get('home_title'));
+  if (!homeTitle || STALE_HOME_TITLES.has(homeTitle)) {
+    updates.push({
+      key: 'home_title',
+      from: homeTitle || '(غير موجود)',
+      to: seed.home_title,
+    });
+  }
+
+  const description = current.get('company_seo_description');
+  if (!description?.trim() || /\s{2,}/.test(description)) {
+    updates.push({
+      key: 'company_seo_description',
+      from: description?.trim() || '(غير موجود)',
+      to: normalizeSeoText(description) || seed.company_seo_description,
+    });
   }
 
   if (current.get('city')?.trim() === 'جده') {

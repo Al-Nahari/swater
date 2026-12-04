@@ -1,5 +1,13 @@
 import type { Metadata } from 'next';
 import { absoluteUrlFor, DEFAULT_OG_IMAGE, resolveOgImage, resolvePublicImageUrl, type SiteConfig } from '@/lib/site-config';
+import {
+  CANONICAL_SITE_ALTERNATE_NAME,
+  CANONICAL_SITE_DESCRIPTION,
+  CANONICAL_SITE_NAME,
+  normalizeBrandName,
+  normalizeHomeTitle,
+  normalizeSeoText,
+} from '@/lib/seo-identity';
 
 type FaqItem = { question: string; answer: string };
 
@@ -32,10 +40,18 @@ export function buildPageMetadata(
   // صورة افتراضية صالحة دائمًا: لا نسمح لمسار Blob بلا نطاق أن يتحول إلى 404.
   const imageUrl = image ? resolvePublicImageUrl(site, image, DEFAULT_OG_IMAGE) : resolveOgImage(site);
   const iso = (d?: Date | string | null) => (d ? new Date(d).toISOString() : undefined);
+  // لا نسمح لعنوان أو وصف فارغ/متكرر المسافات بالوصول إلى metadata.
+  const safeTitle = normalizeSeoText(title) || normalizeHomeTitle('');
+  const safeDescription =
+    normalizeSeoText(description) ||
+    normalizeSeoText(site.company_seo_description) ||
+    normalizeSeoText(site.company_tagline) ||
+    CANONICAL_SITE_DESCRIPTION;
+  const safeSiteName = normalizeBrandName(site.siteName);
 
   return {
-    title: { absolute: title },
-    description,
+    title: { absolute: safeTitle },
+    description: safeDescription,
     keywords: keywords.length > 0 ? keywords : undefined,
     alternates: {
       canonical: url,
@@ -45,18 +61,18 @@ export function buildPageMetadata(
       type,
       locale: 'ar_SA',
       url,
-      title,
-      description,
-      siteName: site.siteName,
-      images: [{ url: imageUrl, alt: title }],
+      title: safeTitle,
+      description: safeDescription,
+      siteName: safeSiteName,
+      images: [{ url: imageUrl, alt: safeTitle }],
       ...(type === 'article'
         ? { publishedTime: iso(publishedTime), modifiedTime: iso(modifiedTime) }
         : {}),
     },
     twitter: {
       card: 'summary_large_image',
-      title,
-      description,
+      title: safeTitle,
+      description: safeDescription,
       images: [imageUrl],
       ...(site.twitter_handle ? { site: site.twitter_handle } : {}),
     },
@@ -72,11 +88,14 @@ export function buildPageMetadata(
 
 /** WebSite schema مع SearchAction */
 export function webSiteSchema(site: SiteConfig) {
+  const name = normalizeBrandName(site.siteName);
+  const alternateName = name === CANONICAL_SITE_NAME ? CANONICAL_SITE_ALTERNATE_NAME : undefined;
   return {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
     '@id': `${site.siteUrl}/#website`,
-    name: site.siteName,
+    name,
+    ...(alternateName ? { alternateName } : {}),
     url: site.siteUrl,
     inLanguage: 'ar-SA',
   };
@@ -94,8 +113,11 @@ export function localBusinessSchema(site: SiteConfig) {
     '@context': 'https://schema.org',
     '@type': ['LocalBusiness', 'HomeAndConstructionBusiness'],
     '@id': `${site.siteUrl}/#organization`,
-    name: site.company_name || site.siteName,
-    description: site.company_seo_description || site.company_tagline || undefined,
+    name: normalizeBrandName(site.company_name || site.siteName),
+    description:
+      normalizeSeoText(site.company_seo_description) ||
+      normalizeSeoText(site.company_tagline) ||
+      undefined,
     url: site.siteUrl,
     ...(phone ? { telephone: `+${phone}` } : {}),
     ...(site.company_email ? { email: site.company_email } : {}),

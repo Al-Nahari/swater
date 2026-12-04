@@ -1,6 +1,7 @@
 import 'server-only';
 import { cache } from 'react';
 import { prisma } from '@/lib/db/prisma';
+import { normalizeBrandName, normalizeHomeTitle, normalizeSeoText } from '@/lib/seo-identity';
 
 /**
  * كل نصوص وبيانات الموقع العامة تأتي من جدول site_settings.
@@ -101,11 +102,20 @@ export const getSiteConfig = cache(async (): Promise<SiteConfig> => {
   const siteUrl = normalizeUrl(map.site_url || SETTING_DEFAULTS.site_url);
   const phoneDigits = map.company_phone.replace(/[^\d+]/g, '');
   const waDigits = map.company_whatsapp.replace(/\D/g, '');
+  // القيم الفعّالة: تصحيح الأسماء القديمة/الفارغة وتطبيع المسافات فقط.
+  // أي اسم مخصص سليم يبقى كما هو ولا يُستبدل.
+  const effectiveSiteName = normalizeBrandName(map.site_name || map.company_name);
+  const effectiveCompanyName = normalizeBrandName(map.company_name || map.site_name);
 
   return {
     ...map,
+    site_name: effectiveSiteName,
+    company_name: effectiveCompanyName,
+    home_title: normalizeHomeTitle(map.home_title),
+    company_tagline: normalizeSeoText(map.company_tagline),
+    company_seo_description: normalizeSeoText(map.company_seo_description),
     siteUrl,
-    siteName: map.site_name || map.company_name,
+    siteName: effectiveSiteName,
     phoneHref: phoneDigits ? `tel:${phoneDigits}` : '',
     whatsappHref: waDigits ? `https://wa.me/${waDigits}` : '',
     serviceAreas: map.service_areas.split(/[,،]/).map((a) => a.trim()).filter(Boolean),

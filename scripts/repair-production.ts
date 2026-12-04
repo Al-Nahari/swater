@@ -25,6 +25,7 @@ import {
   seedSite,
   STALE_SITE_NAMES,
 } from '../prisma/seed-lib';
+import { normalizeSeoText, STALE_HOME_TITLES } from '../lib/seo-identity';
 
 const prisma = new PrismaClient();
 const APPLY = process.argv.includes('--apply');
@@ -112,11 +113,13 @@ async function repairSettings(): Promise<string> {
     }
     if (value === target) continue;
 
+    const normalizedValue = normalizeSeoText(value);
     const safeToFix =
       FORCE_SETTINGS ||
       (key === 'city' && value.trim() === 'جده') ||
       (key === 'og_image' && isBareBlobPath(value.trim())) ||
-      ((key === 'site_name' || key === 'company_name') && STALE_SITE_NAMES.has(value.trim())) ||
+      ((key === 'site_name' || key === 'company_name') && STALE_SITE_NAMES.has(normalizedValue)) ||
+      (key === 'home_title' && STALE_HOME_TITLES.has(normalizedValue)) ||
       /\s{2,}/.test(value);
 
     if (safeToFix) updates.push({ key, from: value, to: target });
