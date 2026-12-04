@@ -36,7 +36,9 @@ const decode = (s: string) => {
   }
 };
 
-const isBareBlobPath = (value: string) => !/^(https?:\/\/|\/)/i.test(value) && /\.(?:jpe?g|png|webp|avif|gif|svg)$/i.test(value);
+// مسارات Blob قد تأتي بلا امتداد ملف (اسم عشوائي فقط)، لذا أي قيمة ليست رابطًا
+// كاملًا ولا مسارًا محليًا يبدأ بـ / تُعد مسار Blob يحتاج نطاقًا أو بديلًا محليًا.
+const isBareBlobPath = (value: string) => !/^(https?:\/\/|\/)/i.test(value);
 
 /** المفاتيح التي تُستخدم في الصفحات العامة والسيو — نتحقق منها دائمًا. */
 const CRITICAL_SETTINGS = [

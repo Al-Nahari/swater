@@ -146,12 +146,10 @@ export function resolvePublicImageUrl(
   if (!value) return absoluteUrlFor(site, fallback);
   if (/^https?:\/\//i.test(value)) return value;
   if (value.startsWith('/')) return absoluteUrlFor(site, value);
-  if (/\.(?:jpe?g|png|webp|avif|gif|svg)$/i.test(value)) {
-    const host = blobPublicHost();
-    if (host) return `https://${host}/${value.replace(/^\/+/, '')}`;
-    return absoluteUrlFor(site, fallback);
-  }
-  return absoluteUrlFor(site, value);
+  // أي قيمة أخرى هي مسار داخل متجر Blob — وقد يكون بلا امتداد ملف.
+  const host = blobPublicHost();
+  if (host) return `https://${host}/${value.replace(/^\/+/, '')}`;
+  return absoluteUrlFor(site, fallback);
 }
 
 /** يستبدل {city} داخل أي نص بقيمة المدينة من الإعدادات */
