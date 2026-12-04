@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { absoluteUrlFor, type SiteConfig } from '@/lib/site-config';
+import { absoluteUrlFor, DEFAULT_OG_IMAGE, resolvePublicImageUrl, type SiteConfig } from '@/lib/site-config';
 
 type FaqItem = { question: string; answer: string };
 
@@ -29,8 +29,8 @@ export function buildPageMetadata(
   }
 ): Metadata {
   const url = absoluteUrlFor(site, path);
-  const imagePath = image || site.og_image;
-  const imageUrl = imagePath ? absoluteUrlFor(site, imagePath) : undefined;
+  // صورة افتراضية صالحة دائمًا: لا نسمح لمسار Blob بلا نطاق أن يتحول إلى 404.
+  const imageUrl = resolvePublicImageUrl(site, image || site.og_image, DEFAULT_OG_IMAGE);
   const iso = (d?: Date | string | null) => (d ? new Date(d).toISOString() : undefined);
 
   return {
@@ -48,16 +48,16 @@ export function buildPageMetadata(
       title,
       description,
       siteName: site.siteName,
-      images: imageUrl ? [{ url: imageUrl, alt: title }] : undefined,
+      images: [{ url: imageUrl, alt: title }],
       ...(type === 'article'
         ? { publishedTime: iso(publishedTime), modifiedTime: iso(modifiedTime) }
         : {}),
     },
     twitter: {
-      card: imageUrl ? 'summary_large_image' : 'summary',
+      card: 'summary_large_image',
       title,
       description,
-      images: imageUrl ? [imageUrl] : undefined,
+      images: [imageUrl],
       ...(site.twitter_handle ? { site: site.twitter_handle } : {}),
     },
     robots: noIndex
@@ -100,7 +100,7 @@ export function localBusinessSchema(site: SiteConfig) {
     ...(phone ? { telephone: `+${phone}` } : {}),
     ...(site.company_email ? { email: site.company_email } : {}),
     logo: { '@type': 'ImageObject', url: logo, width: 512, height: 512 },
-    image: site.og_image ? absoluteUrlFor(site, site.og_image) : logo,
+    image: resolvePublicImageUrl(site, site.og_image, DEFAULT_OG_IMAGE),
     // Service-Area Business: لا نضع عنوان شارع وهمي، نكتفي بالمدينة ونطاق الخدمة
     address: {
       '@type': 'PostalAddress',
@@ -143,7 +143,7 @@ export function serviceSchema(
       ? { areaServed: (site.serviceAreas.length ? site.serviceAreas : [site.city]).map((name) => ({ '@type': 'City', name })) }
       : {}),
     url: absoluteUrlFor(site, `/${slug}`),
-    ...(image ? { image: absoluteUrlFor(site, image) } : {}),
+    image: resolvePublicImageUrl(site, image || site.og_image, DEFAULT_OG_IMAGE),
   };
 }
 
@@ -243,7 +243,7 @@ export function articleSchema(
     '@type': 'Article',
     headline,
     description,
-    ...(image ? { image: [absoluteUrlFor(site, image)] } : {}),
+    image: [resolvePublicImageUrl(site, image || site.og_image, DEFAULT_OG_IMAGE)],
     url: absoluteUrlFor(site, path),
     inLanguage: 'ar-SA',
     ...(datePublished ? { datePublished: iso(datePublished) } : {}),

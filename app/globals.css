@@ -95,7 +95,7 @@
   --color-coffee-espresso: var(--coffee-espresso);
   --color-sand-light: var(--sand-light);
 
-  --font-sans: 'IBM Plex Sans Arabic', 'Noto Sans Arabic', system-ui, sans-serif;
+  --font-sans: 'IBM Plex Sans Arabic', system-ui, sans-serif;
   --font-display: 'Cairo', 'IBM Plex Sans Arabic', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 

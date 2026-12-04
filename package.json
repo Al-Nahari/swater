@@ -11,10 +11,11 @@
     "db:migrate": "node scripts/migrate-deploy.mjs",
     "db:migrate:dev": "prisma migrate dev",
     "db:studio": "prisma studio",
-    "db:seed": "tsx --env-file=.env.local prisma/seed.ts",
+    "db:seed": "tsx --env-file-if-exists=.env.local prisma/seed.ts",
     "db:admin": "node scripts/create-admin.mjs",
     "db:push": "prisma db push",
-    "db:repair-city": "tsx --env-file=.env.local scripts/repair-city.ts",
+    "db:repair-city": "tsx --env-file-if-exists=.env.local scripts/repair-city.ts",
+    "db:repair-production": "tsx --env-file-if-exists=.env.local scripts/repair-production.ts",
     "typecheck": "tsc --noEmit"
   },
   "prisma": {
@@ -24,7 +25,6 @@
     "@fontsource/cairo": "^5.2.5",
     "@fontsource/ibm-plex-sans-arabic": "^5.2.5",
     "@fontsource/jetbrains-mono": "^5.2.5",
-    "@fontsource/noto-sans-arabic": "^5.2.10",
     "@neondatabase/serverless": "^1.1.0",
     "@prisma/client": "^6.5.0",
     "@vercel/blob": "^2.7.0",

@@ -95,8 +95,11 @@ export const SETTINGS_GROUPS: Group[] = [
   },
   {
     title: 'التحليلات والإعلانات',
+    description: 'اترك أي حقل فارغًا لتعطيله. تُرسل أحداث العملاء المحتملين (اتصال/واتساب/نموذج) إلى dataLayer باسم generate_lead.',
     fields: [
-      { key: 'google_ads_id', label: 'معرّف Google Ads / Analytics', hint: 'مثال: AW-123456789 — اتركه فارغًا لتعطيله', dir: 'ltr' },
+      { key: 'google_tag_manager_id', label: 'معرّف Google Tag Manager', hint: 'مثال: GTM-XXXXXXX — الحاوية تُحمَّل بالطريقة الصحيحة', dir: 'ltr' },
+      { key: 'ga4_measurement_id', label: 'معرّف Google Analytics 4', hint: 'مثال: G-XXXXXXXXXX — اختياري إن كانت GA4 داخل GTM', dir: 'ltr' },
+      { key: 'google_ads_id', label: 'معرّف Google Ads', hint: 'مثال: AW-XXXXXXXXX — اتركه فارغًا لتعطيله', dir: 'ltr' },
       { key: 'ahrefs_key', label: 'مفتاح Ahrefs Analytics', dir: 'ltr' },
     ],
   },

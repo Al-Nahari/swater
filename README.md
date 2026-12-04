@@ -10,13 +10,15 @@ npm install
 cp .env.example .env.local          # عبّئ المتغيرات
 npm run db:migrate                   # تطبيق ترحيلات Prisma (إنشاء الجداول)
 npm run db:seed                      # ترحيل المحتوى الأولي + إنشاء المدير
-npm run db:repair-city               # (للقواعد القديمة) معاينة إصلاح اسم المدينة
-npm run db:repair-city -- --apply    # تطبيق الإصلاح
+npm run db:repair-production         # (للقواعد القديمة) معاينة إصلاح البيانات
+npm run db:repair-production -- --apply --force-settings  # تطبيق الإصلاح الكامل
 npm run dev
 ```
 
-- `db:seed` آمن للتكرار: لا يكتب فوق تعديلاتك، ويُضيف فقط الناقص.
+- `db:seed` آمن للتكرار: لا يكتب فوق تعديلاتك، ويُضيف فقط الناقص (بما في ذلك صور الخدمات والمشاريع والمعرض).
 - بيانات البداية في `prisma/seed-data/*.json` (تُستخدم مرة واحدة فقط عند الترحيل؛ الموقع لا يقرأ منها).
+- `db:repair-production` يعاين افتراضيًا ولا يكتب شيئًا: يفحص الإعدادات، ويوحّد روابط `-riyadh` القديمة إلى `-Jeddah` مع تحويلات 301، ويضيف الصور الناقصة، ويعيد اسم المدينة إلى النصوص التي فقدته.
+- `--force-settings` يعيد ضبط مفاتيح الإعدادات المرجعية (الاسم، المدينة، الوصف، OG، التحليلات) من `site.json` — استخدمه فقط عند فساد الإعدادات.
 
 ### إنشاء أو إعادة تعيين مدير
 
@@ -52,5 +54,33 @@ npm run db:admin -- --email admin@example.com --password "كلمةمرورقوي
 
 ## السيو
 
-`sitemap.xml` و`robots.txt` ديناميكيان (تواريخ حقيقية)، وSchema (LocalBusiness / Service / FAQ / Article / Breadcrumb)
-تُبنى من الإعدادات، وتحويلات 301 عند تغيير الروابط، وOpen Graph لكل صفحة.
+- `sitemap.xml` يُبنى عند كل طلب من قاعدة البيانات، ويستبعد أي رابط معروف أنه يحوّل إلى رابط آخر.
+- `robots.txt` يحجب `/admin` و`/api` فقط، ويسمح لـ Googlebot بتحميل ملفات `_next`.
+- Schema (LocalBusiness / Service / FAQ / Article / Breadcrumb / ImageGallery) تُبنى من إعدادات الموقع.
+- تحويلات 301 تُنشأ تلقائيًا عند تغيير slug، مع تحويلات `-riyadh` القديمة إلى `-Jeddah`.
+- Open Graph وTwitter Card لكل صفحة، مع صورة افتراضية محلية `public/og-default.jpg` (1200×630) إذا كانت قيمة `og_image` غير صالحة أو مسار Blob بلا نطاق.
+- المدونة الفارغة تُصبح `noindex` تلقائيًا، وتُفتح للفهرسة بعد نشر أول مقال.
+
+## التحليلات والتحويلات
+
+- الإعدادات تدعم: `google_tag_manager_id` (GTM-…)، `ga4_measurement_id` (G-…)، `google_ads_id` (AW-…)، ومفتاح Ahrefs.
+- يتم تحميل GTM بالطريقة الرسمية، وgtag يُحمّل فقط عند وجود معرّف GA4 أو Google Ads صالح.
+- `components/ConversionTracker.tsx` يدفع حدث `generate_lead` إلى `dataLayer` عند النقر على الهاتف/الواتساب/البريد أو إرسال نموذج، مع تحديد `lead_type` و`method`.
+- لتحويله إلى Conversion في Google Ads: أنشئ Trigger داخل GTM على `generate_lead` ثم اربطه بوسم التحويل.
+
+## النشر والإصلاح على الإنتاج
+
+```bash
+# 1) اسحب متغيرات بيئة Vercel (مرة واحدة)
+npx vercel env pull .env.production.local
+
+# 2) معاينة الفروق (لا يكتب شيئًا)
+npx tsx --env-file=.env.production.local scripts/repair-production.ts
+
+# 3) تطبيق الإصلاح الكامل
+npx tsx --env-file=.env.production.local scripts/repair-production.ts --apply --force-settings
+```
+
+- بعد الإصلاح، أعد نشر الموقع من Vercel (أو ادفع إلى `main`) لتوليد الصفحات وخريطة الموقع بالروابط الصحيحة.
+- تحقق من `https://www.shadeksa.com/sitemap.xml` أنه يحتوي روابط `-Jeddah` فقط، ومن أن `og:image` يعيد 200.
+- `NEXT_PUBLIC_BLOB_HOST` اختياري: يساعد في تحويل مسارات Blob القديمة (بلا نطاق) إلى روابط كاملة بدل الصورة الافتراضية.

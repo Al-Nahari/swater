@@ -1,7 +1,5 @@
 import type { Metadata, Viewport } from 'next';
 import Script from 'next/script';
-import '@fontsource/noto-sans-arabic/400.css';
-import '@fontsource/noto-sans-arabic/700.css';
 import '@fontsource/ibm-plex-sans-arabic/400.css';
 import '@fontsource/ibm-plex-sans-arabic/500.css';
 import '@fontsource/ibm-plex-sans-arabic/600.css';
@@ -9,6 +7,7 @@ import '@fontsource/cairo/700.css';
 import '@fontsource/cairo/800.css';
 import '@fontsource/cairo/900.css';
 import '@fontsource/jetbrains-mono/500.css';
+import ConversionTracker from '@/components/ConversionTracker';
 import JsonLd from '@/components/JsonLd';
 import ScrollProgress from '@/components/ScrollProgress';
 import { localBusinessSchema, webSiteSchema } from '@/lib/seo';
@@ -45,8 +44,22 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
+/** المعرّفات تُتحقق من صيغتها حتى لا تُحمَّل نصوص غير صالحة كسكربتات. */
+function analyticsIds(site: Awaited<ReturnType<typeof getSiteConfig>>) {
+  const ads = /^AW-[A-Z0-9-]+$/i.test(site.google_ads_id.trim()) ? site.google_ads_id.trim() : '';
+  // توافق خلفي: بعض الإصدارات القديمة حفظت GTM داخل حقل Google Ads.
+  const gtm = /^GTM-[A-Z0-9-]+$/i.test(site.google_tag_manager_id.trim())
+    ? site.google_tag_manager_id.trim()
+    : /^GTM-[A-Z0-9-]+$/i.test(site.google_ads_id.trim())
+      ? site.google_ads_id.trim()
+      : '';
+  const ga4 = /^G-[A-Z0-9-]+$/i.test(site.ga4_measurement_id.trim()) ? site.ga4_measurement_id.trim() : '';
+  return { ads, gtm, ga4 };
+}
+
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const site = await getSiteConfig();
+  const { ads, gtm, ga4 } = analyticsIds(site);
 
   return (
     <html lang="ar" dir="rtl">
@@ -58,26 +71,50 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             strategy="afterInteractive"
           />
         )}
-        {site.google_ads_id && (
+        {gtm && (
+          <Script id="google-tag-manager" strategy="afterInteractive">
+            {`
+              (function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+              new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+              j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+              'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+              })(window,document,'script','dataLayer',${JSON.stringify(gtm)});
+            `}
+          </Script>
+        )}
+        {(ga4 || ads) && (
           <>
             <Script
-              src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(site.google_ads_id)}`}
+              src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(ga4 || ads)}`}
               strategy="afterInteractive"
             />
-            <Script id="google-ads" strategy="afterInteractive">
+            <Script id="google-gtag" strategy="afterInteractive">
               {`
                 window.dataLayer = window.dataLayer || [];
                 function gtag(){dataLayer.push(arguments);}
                 gtag('js', new Date());
-                gtag('config', ${JSON.stringify(site.google_ads_id)});
+                ${ga4 ? `gtag('config', ${JSON.stringify(ga4)});` : ''}
+                ${ads ? `gtag('config', ${JSON.stringify(ads)});` : ''}
               `}
             </Script>
           </>
         )}
       </head>
       <body className="bg-background text-foreground antialiased font-sans pb-28 md:pb-8">
+        {gtm && (
+          <noscript>
+            <iframe
+              src={`https://www.googletagmanager.com/ns.html?id=${encodeURIComponent(gtm)}`}
+              height="0"
+              width="0"
+              style={{ display: 'none', visibility: 'hidden' }}
+              title="Google Tag Manager"
+            />
+          </noscript>
+        )}
         <JsonLd data={[localBusinessSchema(site), webSiteSchema(site)]} />
         <ScrollProgress />
+        <ConversionTracker />
         {children}
       </body>
     </html>

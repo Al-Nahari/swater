@@ -12,7 +12,7 @@ const nextConfig = {
   },
 
   experimental: {
-    optimizePackageImports: ['@fontsource/noto-sans-arabic'],
+    optimizePackageImports: ['@fontsource/cairo', '@fontsource/ibm-plex-sans-arabic'],
   },
 
   compiler: {
@@ -57,8 +57,8 @@ const nextConfig = {
               "style-src 'self' 'unsafe-inline'",
               "font-src 'self' data:",
               "img-src 'self' data: blob: https:",
-              "connect-src 'self' https://analytics.ahrefs.com https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://www.googleadservices.com https://googleads.g.doubleclick.net https://www.google.com",
-              "frame-src https://www.google.com https://maps.google.com https://td.doubleclick.net",
+              "connect-src 'self' https://analytics.ahrefs.com https://www.googletagmanager.com https://*.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://www.googleadservices.com https://googleads.g.doubleclick.net https://www.google.com",
+              "frame-src https://www.googletagmanager.com https://www.google.com https://maps.google.com https://td.doubleclick.net",
               "frame-ancestors 'none'",
             ].join('; '),
           },

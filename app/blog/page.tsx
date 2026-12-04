@@ -11,28 +11,42 @@ import { getSiteConfig } from '@/lib/site-config';
 
 export const revalidate = 3600;
 
+const FALLBACK_BLOG_TITLE = 'المدونة';
+const FALLBACK_BLOG_DESCRIPTION = 'مقالات ونصائح حول المظلات والسواتر والبرجولات — اختيار الخامة، الصيانة، والأسعار.';
+
 export async function generateMetadata() {
-  const site = await getSiteConfig();
+  const [site, articles] = await Promise.all([getSiteConfig(), getPublishedArticles()]);
+  const hasArticles = articles.length > 0;
+
   return buildPageMetadata(site, {
-    title: `${site.blog_title} | ${site.siteName}`,
-    description: site.blog_description,
+    // لا نكرر اسم الموقع: القالب في layout يضيفه تلقائيًا.
+    title: site.blog_title.trim() || FALLBACK_BLOG_TITLE,
+    description: site.blog_description.trim() || FALLBACK_BLOG_DESCRIPTION,
     path: '/blog',
+    // صفحة فارغة لا يجب أن تُفهرس — تُفتح للفهرسة تلقائيًا عند نشر أول مقال.
+    noIndex: !hasArticles,
   });
 }
 
 export default async function BlogPage() {
   const [site, articles] = await Promise.all([getSiteConfig(), getPublishedArticles()]);
+  const blogTitle = site.blog_title.trim() || FALLBACK_BLOG_TITLE;
+  const blogDescription = site.blog_description.trim() || FALLBACK_BLOG_DESCRIPTION;
 
   return (
     <>
       <JsonLd
         data={[
-          collectionPageSchema(site, {
-            name: `${site.blog_title} — ${site.siteName}`,
-            description: site.blog_description,
-            path: '/blog',
-            numberOfItems: articles.length,
-          }),
+          ...(articles.length > 0
+            ? [
+                collectionPageSchema(site, {
+                  name: `${blogTitle} — ${site.siteName}`,
+                  description: blogDescription,
+                  path: '/blog',
+                  numberOfItems: articles.length,
+                }),
+              ]
+            : []),
           breadcrumbSchema(site, [
             { name: 'الرئيسية', path: '/' },
             { name: 'المدونة', path: '/blog' },
@@ -45,8 +59,8 @@ export default async function BlogPage() {
           <div className="container mx-auto px-4">
             <div className="max-w-4xl mx-auto">
               <Breadcrumbs items={[{ label: 'الرئيسية', href: '/' }, { label: 'المدونة' }]} />
-              <h1 className="text-3xl md:text-5xl font-bold text-foreground mb-4">{site.blog_title}</h1>
-              <p className="text-lg text-muted-foreground max-w-2xl">{site.blog_description}</p>
+              <h1 className="text-3xl md:text-5xl font-bold text-foreground mb-4">{blogTitle}</h1>
+              <p className="text-lg text-muted-foreground max-w-2xl">{blogDescription}</p>
             </div>
           </div>
         </section>
@@ -54,7 +68,18 @@ export default async function BlogPage() {
         <section className="py-14 md:py-16 bg-white">
           <div className="container mx-auto px-4">
             {articles.length === 0 ? (
-              <p className="text-center text-muted-foreground">لا توجد مقالات منشورة حاليًا.</p>
+              <div className="text-center max-w-xl mx-auto">
+                <p className="text-lg font-medium text-foreground mb-2">لا توجد مقالات منشورة حاليًا.</p>
+                <p className="text-muted-foreground mb-6">نعمل على تجهيز محتوى مفيد عن المظلات والسواتر — يمكنك الآن تصفح أعمالنا أو طلب استشارة مجانية.</p>
+                <div className="flex flex-wrap justify-center gap-3">
+                  <Link href="/gallery" className="inline-flex justify-center rounded-xl bg-gradient-primary px-6 py-3 font-semibold text-white hover:shadow-lg transition-shadow">
+                    تصفح معرض الأعمال
+                  </Link>
+                  <Link href="/#contact" className="inline-flex justify-center rounded-xl border border-coffee-medium/30 px-6 py-3 font-semibold text-foreground hover:bg-white transition-colors">
+                    اطلب عرض سعر
+                  </Link>
+                </div>
+              </div>
             ) : (
               <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6 max-w-6xl mx-auto">
                 {articles.map((article) => (

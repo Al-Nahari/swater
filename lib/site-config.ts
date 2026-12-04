@@ -57,6 +57,8 @@ export const SETTING_DEFAULTS = {
   gallery_description: '',
   blog_title: '',
   blog_description: '',
+  google_tag_manager_id: '',
+  ga4_measurement_id: '',
   google_ads_id: '',
   ahrefs_key: '',
   google_site_verification: '',
@@ -117,6 +119,39 @@ export function absoluteUrlFor(site: Pick<SiteConfig, 'siteUrl'>, path = ''): st
   if (/^https?:\/\//.test(path)) return path;
   const normalized = path.startsWith('/') ? path : `/${path}`;
   return `${site.siteUrl}${normalized}`;
+}
+
+/** صورة OG محلية مضمونة الوجود — تُستخدم عندما تكون قيمة الإعداد مسار Blob بلا نطاق. */
+export const DEFAULT_OG_IMAGE = '/og-default.jpg';
+
+function blobPublicHost(): string {
+  const explicit = process.env.NEXT_PUBLIC_BLOB_HOST?.trim();
+  if (explicit) return explicit.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+  const storeId = process.env.BLOB_STORE_ID?.trim();
+  return storeId ? `${storeId}.public.blob.vercel-storage.com` : '';
+}
+
+/**
+ * يحوّل أي قيمة صورة إلى رابط مطلق صالح:
+ * - رابط كامل → كما هو
+ * - مسار محلي (/img/...) → يضاف نطاق الموقع
+ * - مسار Blob عارٍ (بلا / وبلا نطاق) → نطاق متجر Blob إن عُرف، وإلا صورة OG المحلية
+ */
+export function resolvePublicImageUrl(
+  site: Pick<SiteConfig, 'siteUrl'>,
+  image?: string | null,
+  fallback = DEFAULT_OG_IMAGE
+): string {
+  const value = image?.trim();
+  if (!value) return absoluteUrlFor(site, fallback);
+  if (/^https?:\/\//i.test(value)) return value;
+  if (value.startsWith('/')) return absoluteUrlFor(site, value);
+  if (/\.(?:jpe?g|png|webp|avif|gif|svg)$/i.test(value)) {
+    const host = blobPublicHost();
+    if (host) return `https://${host}/${value.replace(/^\/+/, '')}`;
+    return absoluteUrlFor(site, fallback);
+  }
+  return absoluteUrlFor(site, value);
 }
 
 /** يستبدل {city} داخل أي نص بقيمة المدينة من الإعدادات */
