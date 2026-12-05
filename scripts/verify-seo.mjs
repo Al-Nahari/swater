@@ -206,12 +206,26 @@ async function mapLimit(items, limit, fn) {
 }
 
 /** فحوص المصدر التي لا تظهر في HTML لكنها تحدد سلوك العرض والزحف. */
-function staticChecks() {
+async function staticChecks() {
   const config = require('../next.config.js');
   check(
     config.images?.contentDispositionType === 'inline',
     'next.config.js',
     'images.contentDispositionType must be "inline"'
+  );
+
+  const headerRules = typeof config.headers === 'function' ? await config.headers() : [];
+  const imageRule = headerRules.find((rule) => rule.source === '/_next/image');
+  check(
+    Boolean(
+      imageRule?.headers?.some(
+        (header) =>
+          header.key.toLowerCase() === 'content-disposition' &&
+          header.value.toLowerCase() === 'inline'
+      )
+    ),
+    'next.config.js',
+    'headers() must force Content-Disposition: inline for /_next/image'
   );
 
   const footer = readFileSync(new URL('../components/Footer.tsx', import.meta.url), 'utf8');
@@ -427,7 +441,7 @@ async function auditImage(imageUrl) {
 async function main() {
   console.log(`SEO audit: ${BASE}`);
   if (REWRITE_ORIGIN) console.log('↪ rewriting canonical-origin URLs to this base for local checks');
-  staticChecks();
+  await staticChecks();
 
   // robots.txt
   const robotsRes = await fetchResource(`${BASE}/robots.txt`);

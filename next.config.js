@@ -68,6 +68,11 @@ const nextConfig = {
         ],
       },
       {
+        // يفرض العرض داخل المتصفح حتى للصور التي خُزّنت سابقًا بهيدر attachment.
+        source: '/_next/image',
+        headers: [{ key: 'Content-Disposition', value: 'inline' }],
+      },
+      {
         source: '/img/:path*',
         headers: [
           { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
