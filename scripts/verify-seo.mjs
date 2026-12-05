@@ -521,7 +521,8 @@ async function main() {
   }
   console.log(`✅ pages — ${validPages.length}/${locs.length} parsed`);
 
-  // الصور: OG + أول صورتين محسّنتين + أول صورة محلية/Blob من الرئيسية.
+  // الصور: OG + أول صورتين محسّنتين + أول صورة محلية/Blob من الرئيسية،
+  // مع عينة من كل جودة مستخدمة (70/80) لأن رفض الجودة يظهر في صفحات الخدمات.
   const home = validPages.find((page) => sameUrl(page.pageUrl, siteOrigin));
   if (home) {
     const allImages = collectImageUrls(home.html, home.pageUrl);
@@ -533,11 +534,24 @@ async function main() {
           !url.includes('.public.blob.vercel-storage.com')
       )
       .slice(0, 1);
-    const selected = [...new Set([...optimized, ...local, allImages[0]].filter(Boolean))].slice(0, 4);
+
+    const qualitySamples = [];
+    for (const page of validPages) {
+      for (const url of collectImageUrls(page.html, page.pageUrl)) {
+        const quality = url.match(/[?&]q=(\d+)/)?.[1];
+        if ((quality === '70' || quality === '80') && !qualitySamples.some((s) => s.includes(`q=${quality}`))) {
+          qualitySamples.push(url);
+        }
+      }
+    }
+
+    const selected = [
+      ...new Set([...optimized, ...local, allImages[0], ...qualitySamples].filter(Boolean)),
+    ].slice(0, 6);
     if (selected.length === 0) {
       fail('images', 'no representative images found on the homepage');
     } else {
-      await mapLimit(selected, Math.min(4, CONCURRENCY), auditImage);
+      await mapLimit(selected, Math.min(6, CONCURRENCY), auditImage);
       console.log(`✅ images — ${selected.length} checked`);
     }
   } else {
