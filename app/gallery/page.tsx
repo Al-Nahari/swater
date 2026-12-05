@@ -104,7 +104,7 @@ export default async function GalleryPage() {
                         fill
                         className="object-cover group-hover:scale-105 transition-transform duration-500"
                         sizes="(max-width: 768px) 100vw, 33vw"
-                        quality={75}
+                        quality={80}
                       />
                       <span className="absolute top-3 right-3 rounded-full bg-coffee-medium/95 px-3 py-1 text-xs font-medium text-white">
                         {project.serviceLabel}

@@ -78,7 +78,7 @@ export default function Services({
                       fill
                       className="object-cover group-hover:scale-110 transition-transform duration-700 ease-out"
                       sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 25vw"
-                      quality={75}
+                      quality={80}
                       priority={index === 0}
                     />
                   )}

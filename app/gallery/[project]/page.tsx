@@ -205,7 +205,7 @@ export default async function ProjectPage({
                         fill
                         className="object-cover"
                         sizes="(max-width: 768px) 100vw, 50vw"
-                        quality={75}
+                        quality={80}
                       />
                       <figcaption className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent text-white text-sm p-4">
                         {img.caption}

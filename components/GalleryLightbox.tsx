@@ -72,6 +72,7 @@ export default function GalleryLightbox({ images, title }: GalleryLightboxProps)
               fill
               className="object-cover group-hover:scale-105 transition-transform duration-500"
               sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+              quality={80}
             />
             <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent opacity-80 md:opacity-0 md:group-hover:opacity-100 transition-opacity duration-300 flex flex-col justify-end gap-1.5 p-4">
               {img.type && (
@@ -115,6 +116,7 @@ export default function GalleryLightbox({ images, title }: GalleryLightboxProps)
                 fill
                 className="object-contain"
                 sizes="(max-width: 768px) 100vw, 90vw"
+                quality={80}
                 priority
               />
             </div>
