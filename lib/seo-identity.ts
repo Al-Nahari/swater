@@ -24,6 +24,7 @@ export const CANONICAL_SITE_DESCRIPTION =
  */
 export const STALE_SITE_NAME_ALIASES: ReadonlySet<string> = new Set([
   'خبراء السواتر والمظلات',
+  'الظل الراقي للمظلات و السواتر',
   'الظل الراقي للمظلات و سواتر',
   'الظل الراقي للمظلات وسواتر',
   'مظلات و سواتر',
