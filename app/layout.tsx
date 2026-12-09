@@ -1,12 +1,13 @@
 import type { Metadata, Viewport } from 'next';
 import Script from 'next/script';
-import '@fontsource/ibm-plex-sans-arabic/400.css';
-import '@fontsource/ibm-plex-sans-arabic/500.css';
-import '@fontsource/ibm-plex-sans-arabic/600.css';
-import '@fontsource/cairo/700.css';
-import '@fontsource/cairo/800.css';
-import '@fontsource/cairo/900.css';
-import '@fontsource/jetbrains-mono/500.css';
+import '@fontsource/ibm-plex-sans-arabic/arabic-400.css';
+import '@fontsource/ibm-plex-sans-arabic/latin-400.css';
+import '@fontsource/ibm-plex-sans-arabic/arabic-500.css';
+import '@fontsource/ibm-plex-sans-arabic/latin-500.css';
+import '@fontsource/ibm-plex-sans-arabic/arabic-600.css';
+import '@fontsource/ibm-plex-sans-arabic/latin-600.css';
+import '@fontsource-variable/cairo/wght.css';
+import '@fontsource/jetbrains-mono/latin-500.css';
 import ConversionTracker from '@/components/ConversionTracker';
 import JsonLd from '@/components/JsonLd';
 import ScrollProgress from '@/components/ScrollProgress';
@@ -68,11 +69,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <Script
             src="https://analytics.ahrefs.com/analytics.js"
             data-key={site.ahrefs_key}
-            strategy="afterInteractive"
+            strategy="lazyOnload"
           />
         )}
         {gtm && (
-          <Script id="google-tag-manager" strategy="afterInteractive">
+          <Script id="google-tag-manager" strategy="lazyOnload">
             {`
               (function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
               new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
@@ -86,9 +87,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <>
             <Script
               src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(ga4 || ads)}`}
-              strategy="afterInteractive"
+              strategy="lazyOnload"
             />
-            <Script id="google-gtag" strategy="afterInteractive">
+            <Script id="google-gtag" strategy="lazyOnload">
               {`
                 window.dataLayer = window.dataLayer || [];
                 function gtag(){dataLayer.push(arguments);}

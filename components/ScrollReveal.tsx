@@ -1,13 +1,12 @@
 'use client';
 
-import { motion, type Variants } from 'framer-motion';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 
-const variants: Variants = {
-  hidden: { opacity: 0, y: 24 },
-  visible: { opacity: 1, y: 0 },
-};
-
+/**
+ * كشف تدريجي خفيف عند التمرير — بديل IntersectionObserver لمكتبة حركة كاملة.
+ * المحتوى يبقى ظاهرًا في HTML (لا يعتمد على JavaScript للقراءة أو الفهرسة)،
+ * ولا يُخفى إلا العنصر الذي يبدأ أسفل الشاشة فعلًا، فلا يتأثر LCP.
+ */
 export default function ScrollReveal({
   children,
   delay = 0,
@@ -17,16 +16,36 @@ export default function ScrollReveal({
   delay?: number;
   className?: string;
 }) {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    // العناصر الظاهرة في الشاشة الأولى أو القريبة منها تُترك كما هي.
+    if (element.getBoundingClientRect().top < window.innerHeight * 0.92) return;
+
+    element.classList.add('reveal-pending');
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return;
+        element.style.transitionDelay = `${delay}s`;
+        element.classList.remove('reveal-pending');
+        element.classList.add('reveal-visible');
+        observer.disconnect();
+      },
+      { rootMargin: '0px 0px -80px 0px' }
+    );
+
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [delay]);
+
   return (
-    <motion.div
-      className={className}
-      initial="hidden"
-      whileInView="visible"
-      viewport={{ once: true, margin: '-80px' }}
-      variants={variants}
-      transition={{ duration: 0.6, delay, ease: [0.22, 1, 0.36, 1] }}
-    >
+    <div ref={ref} className={className}>
       {children}
-    </motion.div>
+    </div>
   );
 }

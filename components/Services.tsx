@@ -1,6 +1,5 @@
 'use client';
 
-import { useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 
@@ -26,8 +25,6 @@ export default function Services({
   title: string;
   subtitle: string;
 }) {
-  const [hoveredCard, setHoveredCard] = useState<string | null>(null);
-
   return (
     <section id="services" className="py-20 md:py-28 bg-gradient-desert relative overflow-hidden scroll-mt-24">
       {/* Background Decorative Elements */}
@@ -57,12 +54,7 @@ export default function Services({
             <div
               key={service.id}
               className="group relative bg-white rounded-3xl overflow-hidden shadow-xl hover:shadow-2xl transition-all duration-500 hover:-translate-y-3 card-hover flex flex-col"
-              style={{
-                animationDelay: `${index * 100}ms`,
-                transform: hoveredCard === service.id ? 'translateY(-12px)' : 'translateY(0)'
-              }}
-              onMouseEnter={() => setHoveredCard(service.id)}
-              onMouseLeave={() => setHoveredCard(null)}
+              style={{ animationDelay: `${index * 100}ms` }}
             >
               {/* Gradient Top Border - More Vibrant */}
               <div className="h-3 bg-gradient-to-r from-coffee-light via-coffee-medium to-coffee-dark relative overflow-hidden">
@@ -77,9 +69,8 @@ export default function Services({
                       alt={service.imageAlt || service.title}
                       fill
                       className="object-cover group-hover:scale-110 transition-transform duration-700 ease-out"
-                      sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 25vw"
+                      sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
                       quality={80}
-                      priority={index === 0}
                     />
                   )}
                 {/* Overlay Gradient */}

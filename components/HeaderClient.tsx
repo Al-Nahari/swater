@@ -2,7 +2,6 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { motion, AnimatePresence } from 'framer-motion';
 
 const NAV_LINKS = [
   { href: '/', label: 'الرئيسية' },
@@ -45,14 +44,11 @@ export default function HeaderClient({ name, subtitle, phoneHref, whatsappHref }
   }, []);
 
   return (
-    <motion.header
-      initial={{ y: -24, opacity: 0 }}
-      animate={{ y: 0, opacity: 1 }}
-      transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-      className={`sticky top-0 z-50 transition-all duration-300 ${
+    <header
+      className={`header-enter sticky top-0 z-50 transition-all duration-300 ${
         isScrolled
-          ? 'bg-paper/85 backdrop-blur-xl shadow-[0_1px_0_0_var(--border),0_12px_30px_-18px_rgb(169,113,66,0.35)] py-2'
-          : 'bg-paper/40 backdrop-blur-md py-4'
+          ? 'bg-paper/95 md:bg-paper/85 md:backdrop-blur-xl shadow-[0_1px_0_0_var(--border),0_12px_30px_-18px_rgb(169,113,66,0.35)] py-2'
+          : 'bg-paper/75 md:bg-paper/40 md:backdrop-blur-md py-4'
       }`}
     >
       <div className="container mx-auto px-4">
@@ -128,47 +124,39 @@ export default function HeaderClient({ name, subtitle, phoneHref, whatsappHref }
         </div>
 
         {/* القائمة — جوال */}
-        <AnimatePresence>
-          {isMenuOpen && (
-            <motion.div
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: 'auto', opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-              className="md:hidden overflow-hidden"
-            >
-              <nav className="flex flex-col gap-1 py-6 border-t border-border mt-4">
-                {NAV_LINKS.map((link) => (
-                  <Link
-                    key={link.href}
-                    href={link.href}
-                    className="text-ink-soft hover:text-dusk transition-colors font-medium py-3 px-4 rounded-xl hover:bg-muted"
-                    onClick={() => setIsMenuOpen(false)}
-                  >
-                    {link.label}
-                  </Link>
-                ))}
-                <div className="flex gap-3 pt-4 mt-2">
-                  <a
-                    href={phoneHref}
-                    className="flex-1 rounded-2xl border border-border text-ink text-center py-3 font-medium"
-                  >
-                    اتصال
-                  </a>
-                  <a
-                    href={whatsappHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex-1 rounded-2xl bg-gradient-sun text-night text-center py-3 font-medium"
-                  >
-                    واتساب
-                  </a>
-                </div>
-              </nav>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        {isMenuOpen && (
+          <div className="menu-panel md:hidden overflow-hidden">
+            <nav className="flex flex-col gap-1 py-6 border-t border-border mt-4">
+              {NAV_LINKS.map((link) => (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  className="text-ink-soft hover:text-dusk transition-colors font-medium py-3 px-4 rounded-xl hover:bg-muted"
+                  onClick={() => setIsMenuOpen(false)}
+                >
+                  {link.label}
+                </Link>
+              ))}
+              <div className="flex gap-3 pt-4 mt-2">
+                <a
+                  href={phoneHref}
+                  className="flex-1 rounded-2xl border border-border text-ink text-center py-3 font-medium"
+                >
+                  اتصال
+                </a>
+                <a
+                  href={whatsappHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex-1 rounded-2xl bg-gradient-sun text-night text-center py-3 font-medium"
+                >
+                  واتساب
+                </a>
+              </div>
+            </nav>
+          </div>
+        )}
       </div>
-    </motion.header>
+    </header>
   );
 }

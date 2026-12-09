@@ -17,20 +17,21 @@
     "db:repair-city": "tsx --env-file-if-exists=.env.local scripts/repair-city.ts",
     "db:repair-production": "tsx --env-file-if-exists=.env.local scripts/repair-production.ts",
     "seo:verify": "node scripts/verify-seo.mjs",
+    "seo:indexnow": "tsx --env-file-if-exists=.env.local scripts/indexnow.ts",
+    "seo:gsc": "tsx --env-file-if-exists=.env.local scripts/search-console.ts",
     "typecheck": "tsc --noEmit"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
-    "@fontsource/cairo": "^5.2.5",
+    "@fontsource-variable/cairo": "^5.3.1",
     "@fontsource/ibm-plex-sans-arabic": "^5.2.5",
     "@fontsource/jetbrains-mono": "^5.2.5",
     "@neondatabase/serverless": "^1.1.0",
     "@prisma/client": "^6.5.0",
     "@vercel/blob": "^2.7.0",
     "bcryptjs": "^2.4.3",
-    "framer-motion": "^12.42.2",
     "next": "^16.3.0",
     "next-auth": "5.0.0-beta.32",
     "react": "19.2.4",

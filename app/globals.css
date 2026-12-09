@@ -96,7 +96,7 @@
   --color-sand-light: var(--sand-light);
 
   --font-sans: 'IBM Plex Sans Arabic', system-ui, sans-serif;
-  --font-display: 'Cairo', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+  --font-display: 'Cairo Variable', 'Cairo', 'IBM Plex Sans Arabic', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 
   /* -------- توكِنز جديدة: الانحناء والمسافات (design tokens) -------- */
@@ -181,6 +181,19 @@ a:focus-visible, button:focus-visible {
   box-shadow: var(--card-shadow);
 }
 
+/* على الجوال يُستبدل blur الخلفية بتعبئة شبه معتمة: نفس الإحساس بصريًا
+   لكن دون طبقة compositing مكلفة فوق تدرجات الهيرو، وهو ما يؤخر أول رسم. */
+@media (max-width: 767px) {
+  .glass-card,
+  .glass-card-light {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .glass-card {
+    background: rgb(247 231 206 / 0.12);
+  }
+}
+
 .glow-dusk {
   box-shadow: 0 0 0 1px rgb(217 164 65 / 0.3), 0 20px 60px -15px rgb(169 113 66 / 0.55);
 }
@@ -231,8 +244,21 @@ a:focus-visible, button:focus-visible {
 .scroll-progress-bar {
   height: 100%;
   background: var(--gradient-sun);
+  transform: scaleX(0);
   transform-origin: right;
   will-change: transform;
+}
+
+/* شريط التقدم يُحرَّك بمحور تمرير الصفحة نفسه — بلا مستمع scroll ولا حالة React. */
+@keyframes scrollProgress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@supports (animation-timeline: scroll()) {
+  .scroll-progress-bar {
+    animation: scrollProgress linear;
+    animation-timeline: scroll(root block);
+  }
 }
 
 /* ============================== الحركة ============================== */
@@ -247,6 +273,38 @@ a:focus-visible, button:focus-visible {
 }
 .animate-float-slow { animation: floatSlow 8s ease-in-out infinite; }
 .animate-pulse-glow { animation: pulseGlow 4s ease-in-out infinite; }
+
+/* دخول الهيرو: تحريك الإزاحة فقط دون إخفاء — يبقى النص مرسومًا من أول HTML */
+@keyframes heroRise {
+  from { transform: translateY(18px); }
+  to { transform: translateY(0); }
+}
+.hero-rise { animation: heroRise 0.7s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+.hero-float { animation: floatSlow 11s ease-in-out infinite; }
+.hero-float-slow { animation: floatSlow 13s ease-in-out infinite reverse; }
+
+@keyframes headerEnter {
+  from { transform: translateY(-12px); }
+  to { transform: translateY(0); }
+}
+.header-enter { animation: headerEnter 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+@keyframes menuIn {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.menu-panel { animation: menuIn 0.22s ease-out both; }
+
+/* كشف تدريجي خفيف — يُطبَّق بعد التحميل على العناصر أسفل الشاشة فقط */
+.reveal-pending { opacity: 0; transform: translateY(24px); }
+.reveal-visible {
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
 
 @media (prefers-reduced-motion: reduce) {
   * { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }

@@ -12,7 +12,8 @@ const nextConfig = {
   },
 
   experimental: {
-    optimizePackageImports: ['@fontsource/cairo', '@fontsource/ibm-plex-sans-arabic'],
+    // دمج CSS في HTML يزيل طلب CSS الحاجب للعرض (تحسين FCP/LCP للزيارة الأولى).
+    inlineCss: true,
   },
 
   compiler: {
