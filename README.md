@@ -54,7 +54,9 @@ npm run db:admin -- --email admin@example.com --password "كلمةمرورقوي
 
 ## السيو
 
-- `sitemap.xml` يُبنى عند كل طلب من قاعدة البيانات، ويستبعد أي رابط معروف أنه يحوّل إلى رابط آخر.
+- `sitemap.xml` يُبنى عند كل طلب من قاعدة البيانات (`force-dynamic` + `revalidate = 0`)، ويستبعد أي رابط معروف أنه يحوّل إلى رابط آخر.
+- الخريطة تتضمن **صور الصفحات** (Image Sitemap): صورة الغلاف وصور الخدمة/المشروع والمعرض، مع `lastModified` الحقيقي لكل صفحة من قاعدة البيانات.
+- كل حفظ أو نشر من لوحة الإدارة يعيد بناء الصفحات والخريطة فورًا، ثم يرسل إشعار **IndexNow** بعد انتهاء الاستجابة (لا يبطئ الحفظ).
 - `robots.txt` يحجب `/admin` و`/api` فقط، ويسمح لـ Googlebot بتحميل ملفات `_next`.
 - Schema (LocalBusiness / Service / FAQ / Article / Breadcrumb / ImageGallery) تُبنى من إعدادات الموقع.
 - تحويلات 301 تُنشأ تلقائيًا عند تغيير slug، مع تحويلات `-riyadh` القديمة إلى `-Jeddah`.
@@ -80,12 +82,66 @@ SEO_BASE_URL=http://localhost:3000 SEO_REWRITE_ORIGIN=1 npm run seo:verify
 
 `SEO_REWRITE_ORIGIN=1` يحوّل روابط أصل الموقع إلى الخادم المحلي مع إبقاء canonical المتوقع كما هو.
 
-### بعد النشر — Google Search Console
+### الفهرسة الآلية — بدون فتح Search Console كل مرة
+
+خط الأنابيب:
+
+1. حفظ المحتوى ← `revalidatePath` يحدّث الصفحات والخريطة.
+2. `scheduleIndexNow()` يرسل الروابط المنشورة إلى IndexNow بعد الاستجابة (Bing / Yandex / Seznam / Naver).
+3. `vercel.json` يشغّل `/api/seo/indexnow` يوميًا لإرسال ما تغيّر خلال 3 أيام فقط، و`/api/seo/search-console` أسبوعيًا لإعادة إرسال الخريطة.
+4. `URL Inspection` متاح عند الطلب عبر المسار أو سطر الأوامر، لعرض حالة الفهرسة دون فتح اللوحة.
+
+> Google لا تدعم IndexNow، ولا يجوز استخدام Google Indexing API لصفحات الخدمات (مخصصة لـ JobPosting/BroadcastEvent فقط). اكتشاف Google يعتمد على الخريطة و`robots.txt` والزحف، مع Search Console API للإرسال والفحص.
+
+**الإعداد لمرة واحدة:**
+
+1. ولّد مفتاح IndexNow وضعه في `INDEXNOW_KEY`:
+   ```bash
+   node -e "console.log(require('crypto').randomBytes(16).toString('hex'))"
+   ```
+   يُنشر المفتاح تلقائيًا على `/indexnow-key.txt`.
+2. ولّد `CRON_SECRET` لحماية مسارات الأتمتة وVercel Cron:
+   ```bash
+   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+   ```
+3. فعّل Search Console API في Google Cloud، وأنشئ Service Account، ثم أضف بريده كـ **Owner** في Search Console. اضبط:
+   - `GSC_SERVICE_ACCOUNT_EMAIL`
+   - `GSC_PRIVATE_KEY` (المفتاح الخاص كاملًا)
+   - `GSC_SITE_URL` (اختياري؛ `https://www.shadeksa.com/` أو `sc-domain:shadeksa.com`)
+4. أضف المتغيرات في Vercel (Production + Preview) وأعد النشر.
+
+**الأوامر:**
+
+```bash
+npm run seo:indexnow                         # إرسال كل روابط الخريطة
+npm run seo:indexnow -- --url https://www.shadeksa.com/page
+npm run seo:gsc -- --submit                  # إرسال الخريطة إلى Google
+npm run seo:gsc -- --report --limit 20       # تقرير فهرسة
+npm run seo:gsc -- --inspect https://www.shadeksa.com/gallery
+```
+
+> إذا كان `.env.local` يشير إلى `http://localhost:3000`، تتجاهله الأدوات تلقائيًا وتستخدم النطاق الإنتاجي حتى لا ترسل إشعارات لعنوان محلي. مرّر `--site https://www.shadeksa.com` لتحديد الوجهة صراحة.
+
+**المسارات المحمية (Bearer CRON_SECRET):**
+
+- `GET /api/seo/indexnow` — يوميًا، ما تغيّر خلال 3 أيام. `?all=1` للكل، `?days=7` لتغيير النافذة.
+- `GET /api/seo/search-console` — أسبوعيًا، إعادة إرسال الخريطة. `?inspect=1&limit=10` لفحص حالة الفهرسة.
+
+### الأداء (استجابةً لتقرير PageSpeed)
+
+- أُزيلت مكتبة `framer-motion` بالكامل من الواجهة العامة: الهيرو يستخدم CSS فقط، و`ScrollReveal` يستخدم `IntersectionObserver` صغيرًا. أقل JavaScript = TBT أقل.
+- عنوان الهيرو (LCP) لم يعد يبدأ بـ `opacity: 0`؛ يُرسم من أول HTML ثم تُحرَّك إزاحته بـ CSS، فلا ينتظر الـ hydration.
+- خطوط Cairo أصبحت variable (ملف واحد لكل مجموعة محارف بدل 3 أوزان)، وIBM Plex يُحمَّل بالمجموعات المستخدمة فقط (arabic + latin) بدل كل المجموعات.
+- `experimental.inlineCss` يدمج CSS في HTML ويزيل الطلب الحاجب للعرض (تحسين FCP/LCP).
+- GTM وgtag وAhrefs تُحمَّل بـ `lazyOnload` بدل `afterInteractive`؛ لا تعطّل الرسم ولا تستهلك TBT مبكرًا.
+- التخزين المؤقت للصور سنة كاملة، وتنسيقات AVIF/WebP مفعّلة.
+
+### بعد النشر — Google Search Console (يدويًا عند الحاجة)
 
 بعد النشر، افتح `/admin/settings` واضغط **«تشغيل المزامنة الآن»** مرة واحدة: تضيف الصور الناقصة إلى المعرض، وتعيد ترتيب صور الخدمات والمشاريع، وتصلح نصوص المدينة المكسورة مثل «ب  |» لتصبح «بجدة |». المزامنة آمنة للتكرار ولا تحذف إضافات لوحة الإدارة.
 
-1. أرسل `https://www.shadeksa.com/sitemap.xml` من قسم **Sitemaps**.
-2. افتح **URL Inspection** للصفحة الرئيسية و`/gallery` وأهم صفحات الخدمات، ثم اطلب الفهرسة للروابط المتغيرة فقط.
+1. أرسل `https://www.shadeksa.com/sitemap.xml` من قسم **Sitemaps** (أو استخدم `npm run seo:gsc -- --submit`).
+2. افتح **URL Inspection** للصفحة الرئيسية و`/gallery` وأهم صفحات الخدمات (أو استخدم `npm run seo:gsc -- --report`).
 3. راقب **Pages** و**Search appearance** خلال الأيام والأسابيع التالية؛ إعادة الزحف ليست فورية.
 4. تحذيرات موارد `doubleclick.net` أو `googleadservices.com` أو Ahrefs في تقرير العرض موارد خارجية محجوبة بسياساتها، وليست فشل فهرسة لصفحات الموقع.
 
