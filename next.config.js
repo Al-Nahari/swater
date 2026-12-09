@@ -21,16 +21,13 @@ const nextConfig = {
   },
 
   images: {
-    formats: ['image/avif', 'image/webp'],
-    // Next 16 يسمح افتراضيًا بجودة 75 فقط، وأي جودة أخرى في رابط _next/image
-    // تُرفض بـ 400 عند طلبها مباشرة من الزاحف. نسجّل القيم المستخدمة فعليًا.
-    qualities: [70, 75, 80],
-    deviceSizes: [360, 480, 640, 750, 828, 1080, 1200, 1920],
-    imageSizes: [16, 32, 48, 64, 96, 128, 256, 384],
-    minimumCacheTTL: 60 * 60 * 24 * 365,
+    // خطة Vercel Hobby تسمح بـ 5,000 تحويلة صور شهريًا. لدينا 211 صورة، وNext
+    // يولّد لكل صورة نحو 14 عرضًا × صيغتين (AVIF/WebP) = أكثر من 5,800 تحويلة،
+    // لذلك كان المحسّن يعيد 402 Payment Required بعد استهلاك الحصة، وتنكسر الصور.
+    // نقدّم الصور الأصلية مباشرة بعد ضغطها عبر `npm run images:optimize`،
+    // مع كاش طويل على /img و /newphoto، وبدون أي حصة تحويل.
+    unoptimized: true,
     remotePatterns: [{ protocol: 'https', hostname: '*.public.blob.vercel-storage.com' }],
-    dangerouslyAllowSVG: false,
-    contentDispositionType: 'inline',
   },
 
   headers: async () => {
@@ -67,11 +64,6 @@ const nextConfig = {
             ].join('; '),
           },
         ],
-      },
-      {
-        // يفرض العرض داخل المتصفح حتى للصور التي خُزّنت سابقًا بهيدر attachment.
-        source: '/_next/image',
-        headers: [{ key: 'Content-Disposition', value: 'inline' }],
       },
       {
         source: '/img/:path*',

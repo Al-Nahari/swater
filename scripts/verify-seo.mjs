@@ -208,25 +208,36 @@ async function mapLimit(items, limit, fn) {
 /** فحوص المصدر التي لا تظهر في HTML لكنها تحدد سلوك العرض والزحف. */
 async function staticChecks() {
   const config = require('../next.config.js');
+  // محسّن Vercel معطّل: الصور تُقدَّم مباشرة بعد ضغطها محليًا. الحصة المجانية
+  // (5,000 تحويلة/شهر) كانت تُستنزف، فتتحول الطلبات غير المخزّنة إلى 402.
+  const unoptimized = config.images?.unoptimized === true;
   check(
-    config.images?.contentDispositionType === 'inline',
+    unoptimized,
     'next.config.js',
-    'images.contentDispositionType must be "inline"'
+    'images.unoptimized must be true (Vercel Hobby image quota returns 402)'
   );
 
-  const headerRules = typeof config.headers === 'function' ? await config.headers() : [];
-  const imageRule = headerRules.find((rule) => rule.source === '/_next/image');
-  check(
-    Boolean(
-      imageRule?.headers?.some(
-        (header) =>
-          header.key.toLowerCase() === 'content-disposition' &&
-          header.value.toLowerCase() === 'inline'
-      )
-    ),
-    'next.config.js',
-    'headers() must force Content-Disposition: inline for /_next/image'
-  );
+  if (!unoptimized) {
+    check(
+      config.images?.contentDispositionType === 'inline',
+      'next.config.js',
+      'images.contentDispositionType must be "inline"'
+    );
+
+    const headerRules = typeof config.headers === 'function' ? await config.headers() : [];
+    const imageRule = headerRules.find((rule) => rule.source === '/_next/image');
+    check(
+      Boolean(
+        imageRule?.headers?.some(
+          (header) =>
+            header.key.toLowerCase() === 'content-disposition' &&
+            header.value.toLowerCase() === 'inline'
+        )
+      ),
+      'next.config.js',
+      'headers() must force Content-Disposition: inline for /_next/image'
+    );
+  }
 
   const footer = readFileSync(new URL('../components/Footer.tsx', import.meta.url), 'utf8');
   check(
@@ -250,30 +261,32 @@ async function staticChecks() {
     'external map link must use rel="noopener noreferrer"'
   );
 
-  // كل قيمة quality في <Image> يجب أن تكون مسجلة في images.qualities، وإلا
-  // فقد يرفض محسّن Next الطلب المباشر من الزاحف بـ 400 Bad Request.
-  const configuredQualities = new Set((config.images?.qualities ?? [75]).map(Number));
-  const projectRoot = fileURLToPath(new URL('../', import.meta.url));
-  const walk = (directory) => {
-    for (const entry of readdirSync(directory, { withFileTypes: true })) {
-      const fullPath = join(directory, entry.name);
-      if (entry.isDirectory()) {
-        walk(fullPath);
-      } else if (entry.name.endsWith('.tsx')) {
-        const source = readFileSync(fullPath, 'utf8');
-        for (const match of source.matchAll(/quality=\{(\d+)\}/g)) {
-          const quality = Number(match[1]);
-          check(
-            configuredQualities.has(quality),
-            fullPath.slice(projectRoot.length).replaceAll('\\', '/'),
-            `quality ${quality} is not listed in images.qualities`
-          );
+  if (!unoptimized) {
+    // كل قيمة quality في <Image> يجب أن تكون مسجلة في images.qualities، وإلا
+    // فقد يرفض محسّن Next الطلب المباشر من الزاحف بـ 400 Bad Request.
+    const configuredQualities = new Set((config.images?.qualities ?? [75]).map(Number));
+    const projectRoot = fileURLToPath(new URL('../', import.meta.url));
+    const walk = (directory) => {
+      for (const entry of readdirSync(directory, { withFileTypes: true })) {
+        const fullPath = join(directory, entry.name);
+        if (entry.isDirectory()) {
+          walk(fullPath);
+        } else if (entry.name.endsWith('.tsx')) {
+          const source = readFileSync(fullPath, 'utf8');
+          for (const match of source.matchAll(/quality=\{(\d+)\}/g)) {
+            const quality = Number(match[1]);
+            check(
+              configuredQualities.has(quality),
+              fullPath.slice(projectRoot.length).replaceAll('\\', '/'),
+              `quality ${quality} is not listed in images.qualities`
+            );
+          }
         }
       }
-    }
-  };
-  walk(join(projectRoot, 'app'));
-  walk(join(projectRoot, 'components'));
+    };
+    walk(join(projectRoot, 'app'));
+    walk(join(projectRoot, 'components'));
+  }
 
   console.log('✅ static rendering configuration');
 }
@@ -292,6 +305,11 @@ async function auditPage(pageUrl) {
   }
 
   const html = await res.text();
+  check(
+    !html.includes('/_next/image?'),
+    pageUrl,
+    'page still references the exhausted Vercel image optimizer (/_next/image)'
+  );
   const rawTitle = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? '';
   const title = squash(decodeEntities(rawTitle));
   const rawDescription = metaContent(html, 'description');
@@ -434,7 +452,7 @@ async function auditImage(imageUrl) {
   check(
     !disposition.startsWith('attachment'),
     imageUrl,
-    'Content-Disposition is attachment; optimized images must be inline'
+    'Content-Disposition is attachment; images must be inline'
   );
 }
 
@@ -535,33 +553,19 @@ async function main() {
   }
   console.log(`✅ pages — ${validPages.length}/${locs.length} parsed`);
 
-  // الصور: OG + أول صورتين محسّنتين + أول صورة محلية/Blob من الرئيسية،
-  // مع عينة من كل جودة مستخدمة (70/80) لأن رفض الجودة يظهر في صفحات الخدمات.
+  // الصور: OG + عينة من الصور المباشرة المحلية وصور Blob.
+  // محسّن Vercel معطّل، وأي عودة إلى /_next/image تفشل فحصًا في auditPage.
   const home = validPages.find((page) => sameUrl(page.pageUrl, siteOrigin));
   if (home) {
     const allImages = collectImageUrls(home.html, home.pageUrl);
-    const optimized = allImages.filter((url) => url.includes('/_next/image?')).slice(0, 2);
     const local = allImages
-      .filter(
-        (url) =>
-          !url.includes('/_next/image?') &&
-          !url.includes('.public.blob.vercel-storage.com')
-      )
-      .slice(0, 1);
+      .filter((url) => !url.includes('.public.blob.vercel-storage.com'))
+      .slice(0, 2);
+    const blob = allImages
+      .filter((url) => url.includes('.public.blob.vercel-storage.com'))
+      .slice(0, 2);
 
-    const qualitySamples = [];
-    for (const page of validPages) {
-      for (const url of collectImageUrls(page.html, page.pageUrl)) {
-        const quality = url.match(/[?&]q=(\d+)/)?.[1];
-        if ((quality === '70' || quality === '80') && !qualitySamples.some((s) => s.includes(`q=${quality}`))) {
-          qualitySamples.push(url);
-        }
-      }
-    }
-
-    const selected = [
-      ...new Set([...optimized, ...local, allImages[0], ...qualitySamples].filter(Boolean)),
-    ].slice(0, 6);
+    const selected = [...new Set([...local, ...blob, allImages[0]].filter(Boolean))].slice(0, 6);
     if (selected.length === 0) {
       fail('images', 'no representative images found on the homepage');
     } else {
