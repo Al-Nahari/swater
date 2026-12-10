@@ -117,7 +117,7 @@ SEO_BASE_URL=http://localhost:3000 SEO_REWRITE_ORIGIN=1 npm run seo:verify
 3. فعّل Search Console API في Google Cloud، وأنشئ Service Account، ثم أضف بريده كـ **Owner** في Search Console. اضبط:
    - `GSC_SERVICE_ACCOUNT_EMAIL`
    - `GSC_PRIVATE_KEY` (المفتاح الخاص كاملًا)
-   - `GSC_SITE_URL` (اختياري؛ `https://www.shadeksa.com/` أو `sc-domain:shadeksa.com`)
+   - `GSC_SITE_URL` (اختياري؛ يُكتشف تلقائيًا من خصائص الحساب، ويفضّل `sc-domain:` ثم بادئة `https://`)
 4. أضف المتغيرات في Vercel (Production + Preview) وأعد النشر.
 
 **الأوامر:**
@@ -125,6 +125,7 @@ SEO_BASE_URL=http://localhost:3000 SEO_REWRITE_ORIGIN=1 npm run seo:verify
 ```bash
 npm run seo:indexnow                         # إرسال كل روابط الخريطة
 npm run seo:indexnow -- --url https://www.shadeksa.com/page
+npm run seo:gsc -- --sites                   # الخصائص المتاحة لحساب الخدمة
 npm run seo:gsc -- --submit                  # إرسال الخريطة إلى Google
 npm run seo:gsc -- --report --limit 20       # تقرير فهرسة
 npm run seo:gsc -- --inspect https://www.shadeksa.com/gallery

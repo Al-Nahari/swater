@@ -105,6 +105,73 @@ async function getAccessToken(config: SearchConsoleConfig): Promise<string> {
   return cachedToken.value;
 }
 
+export type SearchConsoleSite = {
+  siteUrl: string;
+  permissionLevel?: string;
+};
+
+/** يسرد الخصائص التي يملك حساب الخدمة صلاحية عليها. */
+export async function listSearchConsoleSites(): Promise<SearchConsoleSite[]> {
+  const config = getSearchConsoleConfig();
+  if (!config) throw new Error('إعدادات Search Console غير مضبوطة');
+
+  const token = await getAccessToken(config);
+  const response = await fetch(SITEMAP_API, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: 'no-store',
+  });
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '');
+    throw new Error(`تعذر قراءة خصائص Search Console: HTTP ${response.status}${detail ? ` — ${detail.slice(0, 200)}` : ''}`);
+  }
+  const data = (await response.json().catch(() => ({}))) as {
+    siteEntry?: SearchConsoleSite[];
+  };
+  return data.siteEntry ?? [];
+}
+
+type DetectedSite = { value: string; expiresAt: number };
+let detectedSite: DetectedSite | null = null;
+
+/**
+ * يختار الخاصية المطابقة للموقع تلقائيًا عندما لا يُضبط GSC_SITE_URL:
+ * يفضّل خاصية النطاق (sc-domain:) ثم خاصية البادئة (https://.../).
+ * هذا يجعل الأتمتة تعمل مهما كان نوع الخاصية في Search Console.
+ */
+export async function resolveSearchConsoleSiteUrl(config: SearchConsoleConfig): Promise<string> {
+  const explicit = (process.env.GSC_SITE_URL ?? '').trim();
+  if (explicit) return explicit;
+
+  if (detectedSite && detectedSite.expiresAt > Date.now()) return detectedSite.value;
+
+  const siteUrl = publicSiteUrl();
+  let host = '';
+  try {
+    host = new URL(siteUrl).hostname.toLowerCase();
+  } catch {
+    // عنوان غير صالح — ستظهر رسالة واضحة أدناه.
+  }
+  const apex = host.replace(/^www\./, '');
+  const sites = await listSearchConsoleSites();
+  const available = sites.map((site) => site.siteUrl);
+  const preferred = [
+    `sc-domain:${apex}`,
+    `${siteUrl}/`,
+    `https://${apex}/`,
+    `http://${apex}/`,
+  ];
+  const match = preferred.find((candidate) => available.includes(candidate));
+
+  if (!match) {
+    throw new Error(
+      `حساب الخدمة لا يملك صلاحية على ${apex || siteUrl}. أضِفه في Search Console → الإعدادات → المستخدمون والصلاحيات (Owner أو Full).`
+    );
+  }
+
+  detectedSite = { value: match, expiresAt: Date.now() + 10 * 60_000 };
+  return match;
+}
+
 export type SitemapSubmitResult = {
   ok: boolean;
   status: number;
@@ -130,8 +197,9 @@ export async function submitSitemapToSearchConsole(
 
   const target = sitemapUrl ?? config.sitemapUrl;
   try {
+    const siteUrl = await resolveSearchConsoleSiteUrl(config);
     const token = await getAccessToken(config);
-    const endpoint = `${SITEMAP_API}/${encodeURIComponent(config.siteUrl)}/sitemaps/${encodeURIComponent(target)}`;
+    const endpoint = `${SITEMAP_API}/${encodeURIComponent(siteUrl)}/sitemaps/${encodeURIComponent(target)}`;
     const response = await fetch(endpoint, {
       method: 'PUT',
       headers: { Authorization: `Bearer ${token}` },
@@ -142,12 +210,12 @@ export async function submitSitemapToSearchConsole(
       return {
         ok: false,
         status: response.status,
-        siteUrl: config.siteUrl,
+        siteUrl,
         sitemapUrl: target,
         error: `HTTP ${response.status}${detail ? `: ${detail.slice(0, 300)}` : ''}`,
       };
     }
-    return { ok: true, status: response.status, siteUrl: config.siteUrl, sitemapUrl: target };
+    return { ok: true, status: response.status, siteUrl, sitemapUrl: target };
   } catch (error) {
     return {
       ok: false,
@@ -190,6 +258,7 @@ export async function inspectUrl(url: string): Promise<UrlInspectionSummary> {
   if (!config) return { url, error: 'إعدادات Search Console غير مضبوطة' };
 
   try {
+    const siteUrl = await resolveSearchConsoleSiteUrl(config);
     const token = await getAccessToken(config);
     const response = await fetch(INSPECTION_API, {
       method: 'POST',
@@ -199,7 +268,7 @@ export async function inspectUrl(url: string): Promise<UrlInspectionSummary> {
       },
       body: JSON.stringify({
         inspectionUrl: url,
-        siteUrl: config.siteUrl,
+        siteUrl,
         languageCode: 'ar',
       }),
       cache: 'no-store',

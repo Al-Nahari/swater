@@ -5,17 +5,20 @@
  *   npm run seo:gsc -- --submit                 إعادة إرسال خريطة الموقع
  *   npm run seo:gsc -- --inspect <url>          فحص رابط واحد
  *   npm run seo:gsc -- --report --limit 20      تقرير فهرسة لأول 20 رابطًا
+ *   npm run seo:gsc -- --sites                  عرض الخصائص المتاحة لحساب الخدمة
  *
  * المتغيرات المطلوبة في .env.local أو بيئة Vercel:
  *   GSC_SERVICE_ACCOUNT_EMAIL
  *   GSC_PRIVATE_KEY
- *   GSC_SITE_URL (اختياري؛ افتراضيًا رابط الموقع)
+ *   GSC_SITE_URL (اختياري؛ يُكتشف تلقائيًا من الخصائص المتاحة)
  */
 
 import { resolvePublicSiteUrl } from '../lib/site-url';
 import {
   getSearchConsoleConfig,
   inspectUrl,
+  listSearchConsoleSites,
+  resolveSearchConsoleSiteUrl,
   searchConsoleConfigured,
   submitSitemapToSearchConsole,
   type UrlInspectionSummary,
@@ -68,7 +71,22 @@ async function main() {
   }
 
   const config = getSearchConsoleConfig()!;
-  console.log(`خاصية Search Console: ${config.siteUrl}`);
+
+  if (has('--sites')) {
+    const sites = await listSearchConsoleSites();
+    if (!sites.length) {
+      console.log('لا توجد خصائص متاحة لحساب الخدمة. أضِفه في Search Console أولًا.');
+      process.exitCode = 1;
+      return;
+    }
+    for (const site of sites) {
+      console.log(`- ${site.siteUrl} (${site.permissionLevel ?? 'غير معروف'})`);
+    }
+    return;
+  }
+
+  const siteUrl = await resolveSearchConsoleSiteUrl(config);
+  console.log(`خاصية Search Console: ${siteUrl}`);
   console.log(`خريطة الموقع: ${config.sitemapUrl}`);
 
   if (has('--submit')) {
@@ -87,9 +105,9 @@ async function main() {
   }
 
   if (has('--report')) {
-    const siteUrl = resolvePublicSiteUrl(valueOf('--site'));
+    const publicUrl = resolvePublicSiteUrl(valueOf('--site'));
     const limit = Math.min(Math.max(Number(valueOf('--limit')) || 20, 1), 50);
-    const urls = (await sitemapUrls(siteUrl)).slice(0, limit);
+    const urls = (await sitemapUrls(publicUrl)).slice(0, limit);
     console.log(`\nفحص ${urls.length} رابطًا...\n`);
 
     const results: UrlInspectionSummary[] = [];
@@ -109,7 +127,7 @@ async function main() {
     return;
   }
 
-  console.log('\nاستخدم --submit أو --inspect <url> أو --report [--limit N].');
+  console.log('\nاستخدم --submit أو --inspect <url> أو --report [--limit N] أو --sites.');
 }
 
 main().catch((error) => {
