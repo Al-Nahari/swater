@@ -114,10 +114,17 @@ SEO_BASE_URL=http://localhost:3000 SEO_REWRITE_ORIGIN=1 npm run seo:verify
    ```bash
    node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
    ```
-3. فعّل Search Console API في Google Cloud، وأنشئ Service Account، ثم أضف بريده كـ **Owner** في Search Console. اضبط:
+3. فعّل **Search Console API** و**Site Verification API** في Google Cloud، وأنشئ Service Account، ثم اضبط:
    - `GSC_SERVICE_ACCOUNT_EMAIL`
    - `GSC_PRIVATE_KEY` (المفتاح الخاص كاملًا)
    - `GSC_SITE_URL` (اختياري؛ يُكتشف تلقائيًا من خصائص الحساب، ويفضّل `sc-domain:` ثم بادئة `https://`)
+
+   > لا تُضِف بريد حساب الخدمة من واجهة Search Console؛ الواجهة ترفضه (`email not found`) لأنها تقبل حسابات Google فقط. الحل المدعوم أن يتحقق الحساب من ملكية النطاق بنفسه:
+   > 1. `POST https://www.googleapis.com/siteVerification/v1/token` بالجسم `{"verificationMethod":"DNS_TXT","site":{"type":"INET_DOMAIN","identifier":"<domain>"}}`.
+   > 2. أضف `token` الناتج كسجل TXT على جذر النطاق.
+   > 3. `POST https://www.googleapis.com/siteVerification/v1/webResource?verificationMethod=DNS_TXT` بنفس جسم الموقع.
+   > 4. أضف الخاصية: `PUT https://www.googleapis.com/webmasters/v3/sites/sc-domain%3A<domain>`.
+   > 5. تحقق: `npm run seo:gsc -- --sites`.
 4. أضف المتغيرات في Vercel (Production + Preview) وأعد النشر.
 
 **الأوامر:**
