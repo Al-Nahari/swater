@@ -9,7 +9,7 @@ const NAV_LINKS = [
   { href: '/#features', label: 'مميزاتنا' },
   { href: '/#testimonials', label: 'آراء العملاء' },
   { href: '/gallery', label: 'معرض الأعمال' },
-  { href: '/#contact', label: 'اتصل بنا' },
+  { href: '/blog', label: 'المدونة' },
 ];
 
 type HeaderClientProps = {

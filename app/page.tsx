@@ -8,6 +8,7 @@ import ContactSection from '@/components/ContactSection';
 import TrustBadges from '@/components/TrustBadges';
 import ProcessSteps from '@/components/ProcessSteps';
 import Features from '@/components/Features';
+import HomeArticles from '@/components/HomeArticles';
 import Testimonials from '@/components/Testimonials';
 import { getSiteConfig } from '@/lib/site-config';
 import { buildPageMetadata } from '@/lib/seo';
@@ -56,6 +57,7 @@ export default async function Home() {
         />
         <ProcessSteps />
         <Features />
+        <HomeArticles />
         <Testimonials />
         <ContactSection />
       </main>
