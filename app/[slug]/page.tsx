@@ -9,6 +9,8 @@ import ContactButton from '@/components/Contact';
 import GalleryLightbox from '@/components/GalleryLightbox';
 import ProcessSteps from '@/components/ProcessSteps';
 import ComparisonTable from '@/components/ComparisonTable';
+import RichText from '@/components/RichText';
+import { getRelatedPublishedArticles } from '@/features/articles/queries';
 import {
   getServiceSlugsForStaticParams,
   getServiceViewModelBySlug,
@@ -75,16 +77,27 @@ export default async function Page({
 
   const inCity = site.city ? ` في ${site.city}` : '';
   const galleryImages = service.gallery;
-  const summaryParagraphs = service.fullDescription
-    .trim()
-    .split(/\n\n+/)
-    .filter(Boolean);
-  const leadParagraph = summaryParagraphs[0] ?? service.description;
 
-  // Related services — تُحلّ من قائمة الـ IDs المخزّنة على الخدمة نفسها
-  const allServices = service.relatedServiceIds.length > 0 ? await getServiceViewModels() : [];
-  const relatedServices = resolveRelatedServices(service.relatedServiceIds, allServices);
+  // Related services — من الـ IDs المخزّنة، مع إكمال تلقائي من نفس المجموعة
+  // حتى لا تظهر صفحة بخدمة واحدة فقط (روابط داخلية أضعف).
+  const allServices = await getServiceViewModels();
+  const explicitRelated = resolveRelatedServices(service.relatedServiceIds, allServices);
+  const explicitIds = new Set(explicitRelated.map((item) => item.id));
+  const fallbackRelated = allServices.filter(
+    (candidate) =>
+      candidate.id !== service.id &&
+      !explicitIds.has(candidate.id) &&
+      candidate.group === service.group
+  );
+  const otherRelated = allServices.filter(
+    (candidate) => candidate.id !== service.id && !explicitIds.has(candidate.id)
+  );
+  const relatedServices = [...explicitRelated, ...fallbackRelated, ...otherRelated].slice(0, 4);
 
+  const relatedArticles = await getRelatedPublishedArticles(service.keywords, { limit: 3 });
+  const lastUpdated = new Intl.DateTimeFormat('ar-SA-u-ca-gregory', { dateStyle: 'long' }).format(
+    service.updatedAt
+  );
 
   const jsonLd = [
     serviceSchema(site, {
@@ -195,27 +208,10 @@ export default async function Page({
               <h2 className="text-2xl md:text-3xl font-bold text-foreground mb-6">
                 عن خدمة {service.shortTitle}{inCity}
               </h2>
-              <p className="text-lg text-muted-foreground leading-relaxed mb-6">
-                {leadParagraph}
+              <RichText text={service.fullDescription} />
+              <p className="mt-8 text-sm text-muted-foreground">
+                آخر تحديث للمحتوى: <time dateTime={service.updatedAt.toISOString()}>{lastUpdated}</time>
               </p>
-              {summaryParagraphs.length > 1 && (
-                <details className="group rounded-2xl border border-coffee-medium/15 bg-muted/30 p-6">
-                  <summary className="cursor-pointer font-semibold text-foreground list-none flex items-center justify-between gap-4">
-                    <span>اقرأ التفاصيل الكاملة</span>
-                    <span
-                      className="text-coffee-medium transition-transform group-open:rotate-180"
-                      aria-hidden
-                    >
-                      ▼
-                    </span>
-                  </summary>
-                  <div className="mt-6 space-y-4 text-muted-foreground leading-relaxed">
-                    {summaryParagraphs.slice(1).map((paragraph: string, index: number) => (
-                      <p key={index}>{paragraph}</p>
-                    ))}
-                  </div>
-                </details>
-              )}
             </div>
           </div>
         </section>
@@ -370,6 +366,58 @@ export default async function Page({
                         <p className="text-sm text-muted-foreground line-clamp-2">{related.description}</p>
                         <span className="inline-block mt-3 text-sm font-semibold text-coffee-medium">
                           اعرف المزيد ←
+                        </span>
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* Related articles */}
+        {relatedArticles.length > 0 && (
+          <section className="py-14 md:py-16 bg-gradient-desert" aria-labelledby="related-articles-heading">
+            <div className="container mx-auto px-4">
+              <div className="max-w-5xl mx-auto">
+                <h2 id="related-articles-heading" className="text-2xl md:text-3xl font-bold text-foreground mb-3 text-center">
+                  مقالات تساعدك على الاختيار
+                </h2>
+                <p className="text-muted-foreground text-center max-w-2xl mx-auto mb-10">
+                  أدلة تفصيلية عن الخامات والمقارنات والأسعار قبل أن تطلب عرض السعر.
+                </p>
+                <div className="grid sm:grid-cols-2 md:grid-cols-3 gap-6">
+                  {relatedArticles.map((article) => (
+                    <Link
+                      key={article.id}
+                      href={`/blog/${article.slug}`}
+                      className="group flex flex-col bg-white rounded-2xl overflow-hidden border border-coffee-medium/15 hover:border-coffee-medium/40 hover:shadow-lg transition-all"
+                    >
+                      {article.coverImage && (
+                        <div className="relative aspect-[16/9] overflow-hidden">
+                          <Image
+                            src={article.coverImage}
+                            alt={article.coverImageAlt ?? article.title}
+                            fill
+                            className="object-cover group-hover:scale-105 transition-transform duration-500"
+                            sizes="(max-width: 768px) 100vw, 33vw"
+                            quality={70}
+                          />
+                        </div>
+                      )}
+                      <div className="p-5">
+                        {article.category && (
+                          <span className="inline-block text-xs font-medium text-coffee-medium mb-2">
+                            {article.category.name}
+                          </span>
+                        )}
+                        <h3 className="font-bold text-foreground mb-2 group-hover:text-coffee-medium transition-colors">
+                          {article.title}
+                        </h3>
+                        <p className="text-sm text-muted-foreground line-clamp-2">{article.excerpt}</p>
+                        <span className="inline-block mt-3 text-sm font-semibold text-coffee-medium">
+                          اقرأ المقال ←
                         </span>
                       </div>
                     </Link>

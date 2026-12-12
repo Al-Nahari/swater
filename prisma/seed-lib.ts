@@ -3,7 +3,7 @@
  * داخل لوحة الإدارة. كل الدوال idempotent: آمنة للتشغيل أكثر من مرة، تضيف الناقص
  * فقط، وتحافظ على ترتيب الصور المرجعي دون حذف إضافات لوحة الإدارة.
  */
-import type { PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import gallerySeedJson from './seed-data/gallery.json';
 import projectsSeedJson from './seed-data/projects.json';
@@ -32,6 +32,8 @@ export type SeedService = {
   comparison: object | null;
   faq: { question: string; answer: string }[];
   gallery: { image: string; alt: string; caption?: string }[];
+  metaTitle?: string;
+  metaDescription?: string;
 };
 
 export type SeedProject = {
@@ -238,6 +240,8 @@ export async function seedServices(prisma: PrismaClient) {
           order: index,
           articleBlocks: s.article ?? undefined,
           comparisonTable: s.comparison ?? undefined,
+          metaTitle: s.metaTitle ?? null,
+          metaDescription: s.metaDescription ?? null,
         },
         include: { images: true },
       });
@@ -247,6 +251,57 @@ export async function seedServices(prisma: PrismaClient) {
       created++;
     } else if (service.group === 'other' && groupFor(s.slug) !== 'other') {
       await prisma.service.update({ where: { id: service.id }, data: { group: groupFor(s.slug) } });
+    }
+
+    // مزامنة المحتوى الغني للخدمات القائمة.
+    // قاعدة الحماية: لا نكتب فوق أي شيء أضافه المحرر من لوحة الإدارة.
+    // - الأسئلة الشائعة: تُضاف فقط إذا كانت القائمة فارغة.
+    // - المقال والجدول: يُضافان فقط إذا كانا فارغين.
+    // - الوصف: يُرقّى فقط عندما يكون نص البذرة أطول بوضوح (ترقية محتوى، لا استبدال تعديل).
+    if (service) {
+      const current = await prisma.service.findUnique({
+        where: { id: service.id },
+        select: {
+          fullDescription: true,
+          articleBlocks: true,
+          comparisonTable: true,
+          metaTitle: true,
+          metaDescription: true,
+        },
+      });
+      const counts = await prisma.faq.count({ where: { serviceId: service.id } });
+      const words = (text: string | null | undefined) =>
+        (text ?? '').trim().split(/\s+/).filter(Boolean).length;
+
+      const enrichment: {
+        fullDescription?: string;
+        articleBlocks?: Prisma.InputJsonValue;
+        comparisonTable?: Prisma.InputJsonValue;
+        metaTitle?: string;
+        metaDescription?: string;
+      } = {};
+
+      if (words(s.fullDescription) > words(current?.fullDescription) + 120) {
+        enrichment.fullDescription = s.fullDescription;
+      }
+      if (s.article?.length && (!current?.articleBlocks || current.articleBlocks === null)) {
+        enrichment.articleBlocks = s.article;
+      }
+      if (s.comparison && !current?.comparisonTable) {
+        enrichment.comparisonTable = s.comparison;
+      }
+      if (!current?.metaTitle && s.metaTitle) enrichment.metaTitle = s.metaTitle;
+      if (!current?.metaDescription && s.metaDescription) enrichment.metaDescription = s.metaDescription;
+
+      if (Object.keys(enrichment).length > 0) {
+        await prisma.service.update({ where: { id: service.id }, data: enrichment });
+      }
+
+      if (counts === 0 && s.faq.length > 0) {
+        await prisma.faq.createMany({
+          data: s.faq.map((f, order) => ({ serviceId: service!.id, question: f.question, answer: f.answer, order })),
+        });
+      }
     }
 
     const synced = await syncOrderedImages({

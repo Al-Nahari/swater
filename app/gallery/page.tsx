@@ -7,7 +7,7 @@ import ContactButton from '@/components/Contact';
 import GalleryBrowser from '@/components/GalleryBrowser';
 import Breadcrumbs from '@/components/Breadcrumbs';
 import JsonLd from '@/components/JsonLd';
-import { getGalleryImages, getGalleryTypes, getProjectViewModels } from '@/lib/content/public';
+import { getGalleryImages, getGalleryTypes, getProjectViewModels, getServiceViewModels } from '@/lib/content/public';
 import { getSiteConfig } from '@/lib/site-config';
 import {
   breadcrumbSchema,
@@ -27,13 +27,15 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function GalleryPage() {
-  const [site, images, projects] = await Promise.all([
+  const [site, images, projects, services] = await Promise.all([
     getSiteConfig(),
     getGalleryImages(),
     getProjectViewModels(),
+    getServiceViewModels(),
   ]);
   const types = getGalleryTypes(images);
   const inCity = site.city ? ` في ${site.city}` : '';
+  const featuredServices = [...services].sort((a, b) => a.priority - b.priority).slice(0, 6);
 
   return (
     <>
@@ -71,6 +73,21 @@ export default async function GalleryPage() {
                   <strong className="text-foreground font-medium">اسم العمل</strong> و{' '}
                   <strong className="text-foreground font-medium">نوعه</strong> — يمكنك
                   التصفية حسب التصنيف أو فتح الصورة للمعاينة الكاملة.
+                </p>
+              </div>
+
+              <div className="max-w-3xl mx-auto space-y-4 text-base md:text-lg text-muted-foreground leading-relaxed">
+                <p>
+                  الصور هنا ليست لقطات عشوائية. كل مشروع يوضح كيف تعاملنا مع مساحة حقيقية في جدة أو مكة:
+                  اتجاه الشمس، ومسارات الحركة، ونوع الأرضية، وطريقة تصريف الماء. ستلاحظ الفرق في
+                  التفاصيل بين مظلة مواقف كاملة ومظلة مدخل صغيرة، وبين ساتر حديدي مغلق وساتر ليزر
+                  يمر منه الضوء. هذه التفاصيل هي ما يحدد العمر والتكلفة على المدى الطويل.
+                </p>
+                <p>
+                  استخدم المعرض للمقارنة قبل طلب عرض السعر: هل تريد شكلًا هرميًا أم مقوسًا؟ هل تحتاج
+                  خصوصية كاملة أم حجبًا جزئيًا؟ وهل الموقع قريب من البحر بحيث يحتاج مقاومة صدأ أعلى؟
+                  كل مشروع في المعرض مرتبط بصفحة الخدمة المنفذة، ويمكنك الانتقال منها إلى تفاصيل
+                  الخامات والأسئلة الشائعة قبل التواصل معنا.
                 </p>
               </div>
 
@@ -127,6 +144,30 @@ export default async function GalleryPage() {
             </div>
           </div>
         </section>
+
+        {/* Services linked from the gallery */}
+        {featuredServices.length > 0 && (
+          <section className="py-12 bg-white border-t border-coffee-medium/10" aria-labelledby="gallery-services-heading">
+            <div className="container mx-auto px-4">
+              <div className="max-w-6xl mx-auto">
+                <h2 id="gallery-services-heading" className="text-xl md:text-2xl font-bold text-foreground mb-6 text-center">
+                  الخدمات التي تنفذها هذه المشاريع
+                </h2>
+                <div className="grid sm:grid-cols-2 md:grid-cols-3 gap-3">
+                  {featuredServices.map((service) => (
+                    <Link
+                      key={service.id}
+                      href={`/${service.slug}`}
+                      className="rounded-xl border border-coffee-medium/15 bg-white px-4 py-3 text-sm font-semibold text-foreground hover:border-coffee-medium/40 hover:text-coffee-medium transition-colors"
+                    >
+                      {service.shortTitle}
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </section>
+        )}
 
         {/* Full photo browser */}
         <section className="py-14 md:py-16 bg-gradient-desert" aria-labelledby="all-photos-heading">

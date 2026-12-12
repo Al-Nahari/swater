@@ -13,6 +13,7 @@ import {
   getServiceViewModels,
   redirectIfMoved,
 } from '@/lib/content/public';
+import { getRelatedPublishedArticles } from '@/features/articles/queries';
 import { getSiteConfig } from '@/lib/site-config';
 import {
   articleSchema,
@@ -81,7 +82,15 @@ export default async function ProjectPage({
   ];
 
   const allProjects = await getProjectViewModels();
-  const otherProjects = allProjects.filter((p) => p.slug !== project.slug).slice(0, 3);
+  const otherProjects = [
+    ...allProjects.filter((p) => p.slug !== project.slug && p.serviceSlug === project.serviceSlug),
+    ...allProjects.filter((p) => p.slug !== project.slug && p.serviceSlug !== project.serviceSlug),
+  ].slice(0, 3);
+
+  const relatedArticles = await getRelatedPublishedArticles(
+    [...project.keywords, project.serviceLabel].filter(Boolean),
+    { limit: 2 }
+  );
 
   const jsonLd = [
     articleSchema(site, {
@@ -249,6 +258,36 @@ export default async function ProjectPage({
                         </h3>
                         <p className="text-sm text-muted-foreground line-clamp-2">{other.summary}</p>
                       </div>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* Related reading */}
+        {relatedArticles.length > 0 && (
+          <section className="py-14 md:py-16 bg-gradient-desert" aria-labelledby="project-reading-heading">
+            <div className="container mx-auto px-4">
+              <div className="max-w-4xl mx-auto">
+                <h2 id="project-reading-heading" className="text-2xl md:text-3xl font-bold text-foreground mb-8 text-center">
+                  اقرأ قبل أن تبدأ مشروعك
+                </h2>
+                <div className="grid sm:grid-cols-2 gap-6">
+                  {relatedArticles.map((article) => (
+                    <Link
+                      key={article.id}
+                      href={`/blog/${article.slug}`}
+                      className="group rounded-2xl border border-coffee-medium/15 bg-white p-6 hover:border-coffee-medium/40 hover:shadow-lg transition-all"
+                    >
+                      <h3 className="font-bold text-foreground mb-2 group-hover:text-coffee-medium transition-colors">
+                        {article.title}
+                      </h3>
+                      <p className="text-sm text-muted-foreground line-clamp-3">{article.excerpt}</p>
+                      <span className="inline-block mt-3 text-sm font-semibold text-coffee-medium">
+                        اقرأ المقال ←
+                      </span>
                     </Link>
                   ))}
                 </div>

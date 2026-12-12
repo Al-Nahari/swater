@@ -141,6 +141,41 @@ export function resolveRelatedServices(ids: string[], all: ServiceViewModel[]): 
     .filter((s): s is ServiceViewModel => Boolean(s));
 }
 
+/**
+ * يختار خدمات ذات صلة لمقال بحسب تطابق كلماته المفتاحية مع كلمات الخدمة وعنوانها ووصفها.
+ * يُستخدم في صفحة المقال لمنع «الطريق المسدود» وربط المحتوى التحريري بصفحات الخدمات.
+ * عند عدم كفاية التطابق نُكمل بالخدمات الأعلى أولوية، فلا تعود الصفحة بلا روابط.
+ */
+export function pickServicesForKeywords(
+  keywords: string[],
+  all: ServiceViewModel[],
+  limit = 3
+): ServiceViewModel[] {
+  const seeds = Array.from(new Set(keywords.map((k) => k.trim()).filter((k) => k.length >= 3)));
+
+  const scored = all.map((service) => {
+    const haystack = [service.title, service.shortTitle, service.description, ...service.keywords]
+      .join(' ')
+      .toLowerCase();
+
+    let score = 0;
+    for (const seed of seeds) {
+      if (haystack.includes(seed.toLowerCase())) score += 2;
+      // تطابق جزئي على الكلمات الطويلة (مثال: «سواتر» داخل «سواتر حديد»)
+      for (const token of seed.split(/\s+/)) {
+        if (token.length >= 4 && haystack.includes(token.toLowerCase())) score += 1;
+      }
+    }
+
+    return { service, score };
+  });
+
+  return scored
+    .sort((a, b) => b.score - a.score || a.service.priority - b.service.priority)
+    .slice(0, limit)
+    .map((row) => row.service);
+}
+
 // ============================================================================
 // Projects
 // ============================================================================

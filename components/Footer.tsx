@@ -64,7 +64,7 @@ export default async function Footer() {
           <div>
             <h4 className="text-sm font-bold mb-5 text-sun-light tracking-wide">مظلات</h4>
             <ul className="space-y-3">
-              {canopies.map((service) => (
+              {canopies.slice(0, 3).map((service) => (
                 <li key={service.id}>
                   <Link href={`/${service.slug}`} className="text-white/55 hover:text-white transition-colors text-sm">
                     {service.shortTitle}
@@ -77,7 +77,7 @@ export default async function Footer() {
           <div>
             <h4 className="text-sm font-bold mb-5 text-sun-light tracking-wide">سواتر</h4>
             <ul className="space-y-3">
-              {shades.map((service) => (
+              {shades.slice(0, 3).map((service) => (
                 <li key={service.id}>
                   <Link href={`/${service.slug}`} className="text-white/55 hover:text-white transition-colors text-sm">
                     {service.shortTitle}
@@ -90,13 +90,18 @@ export default async function Footer() {
           <div>
             <h4 className="text-sm font-bold mb-5 text-sun-light tracking-wide">خدمات أخرى</h4>
             <ul className="space-y-3">
-              {additional.slice(0, 6).map((service) => (
+              {additional.slice(0, 2).map((service) => (
                 <li key={service.id}>
                   <Link href={`/${service.slug}`} className="text-white/55 hover:text-white transition-colors text-sm">
                     {service.shortTitle}
                   </Link>
                 </li>
               ))}
+              <li>
+                <Link href="/#services" className="text-white/55 hover:text-white transition-colors text-sm">
+                  جميع الخدمات
+                </Link>
+              </li>
               <li>
                 <Link href="/gallery" className="text-white/55 hover:text-white transition-colors text-sm">
                   معرض الأعمال
