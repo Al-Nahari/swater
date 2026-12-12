@@ -131,6 +131,19 @@ function parseArticleFile(filePath) {
 
 async function syncServices(prisma) {
   const seed = JSON.parse(readFileSync('prisma/seed-data/services.json', 'utf8'));
+
+  // خدمات موجودة في قاعدة البيانات لكنها ليست في البذرة (أُنشئت من لوحة الإدارة).
+  const extraFile = 'content-drafts/services-extra.json';
+  if (existsSync(extraFile)) {
+    const known = new Set(seed.map((item) => item.slug));
+    for (const extra of JSON.parse(readFileSync(extraFile, 'utf8'))) {
+      if (extra?.slug && !known.has(extra.slug)) {
+        seed.push(extra);
+        known.add(extra.slug);
+      }
+    }
+  }
+
   const all = await prisma.service.findMany({
     select: {
       id: true,
